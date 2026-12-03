@@ -18,19 +18,34 @@ import {
   X,
   ShieldCheck,
 } from "lucide-react";
+import {
+  administrativeLocations,
+  getLocationOptions,
+  updateLocationFilter,
+} from "./locationFilterUtils";
 
 const initialForm = {
   fullName: "",
   headline: "",
   profession: "",
   organization: "",
-  location: "",
+  state: "",
+  district: "",
+  mandal: "",
+  village: "",
   bio: "",
   website: "",
   linkedin: "",
   github: "",
   interests: [],
 };
+
+const locationFields = [
+  { name: "state", label: "State" },
+  { name: "district", label: "District" },
+  { name: "mandal", label: "Mandal" },
+  { name: "village", label: "Village" },
+];
 
 const interestOptions = [
   "Technology",
@@ -63,6 +78,17 @@ export default function ProfileSetup() {
     setFormData((previous) => ({
       ...previous,
       [name]: value,
+    }));
+
+    if (error) setError("");
+  };
+
+  const updateLocation = (e) => {
+    const { name, value } = e.target;
+
+    setFormData((previous) => ({
+      ...previous,
+      ...updateLocationFilter(previous, name, value),
     }));
 
     if (error) setError("");
@@ -120,6 +146,11 @@ export default function ProfileSetup() {
       return;
     }
 
+    if (locationFields.some(({ name }) => !formData[name])) {
+      setError("Please select your state, district, mandal, and village.");
+      return;
+    }
+
     if (formData.bio.length > 300) {
       setError("Your bio must be 300 characters or fewer.");
       return;
@@ -138,7 +169,14 @@ export default function ProfileSetup() {
       // payload.append("headline", formData.headline);
       // payload.append("profession", formData.profession);
       // payload.append("organization", formData.organization);
-      // payload.append("location", formData.location);
+      // payload.append("state", formData.state);
+      // payload.append("district", formData.district);
+      // payload.append("mandal", formData.mandal);
+      // payload.append("village", formData.village);
+      // payload.append(
+      //   "location",
+      //   [formData.village, formData.mandal, formData.district, formData.state].join(", ")
+      // );
       // payload.append("bio", formData.bio);
       // payload.append("website", formData.website);
       // payload.append("linkedin", formData.linkedin);
@@ -393,25 +431,46 @@ export default function ProfileSetup() {
                 </div>
 
                 <div className="sm:col-span-2">
-                  <label
-                    htmlFor="location"
-                    className="mb-2 block text-sm font-semibold text-slate-700"
-                  >
-                    Location
-                  </label>
-                  <div className="relative">
-                    <MapPin
-                      size={18}
-                      className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"
-                    />
-                    <input
-                      id="location"
-                      name="location"
-                      value={formData.location}
-                      onChange={updateField}
-                      placeholder="e.g. Nellore, Andhra Pradesh"
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3.5 pl-11 outline-none transition placeholder:text-slate-400 focus:border-indigo-400 focus:bg-white focus:ring-4 focus:ring-indigo-100"
-                    />
+                  <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-700">
+                    <MapPin size={17} className="text-indigo-600" />
+                    Location <span className="text-rose-500">*</span>
+                  </div>
+                  <p className="mb-4 text-xs text-slate-500">
+                    Select each level in the State → District → Mandal → Village hierarchy.
+                  </p>
+                  <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                    {locationFields.map(({ name, label }, index) => {
+                      const parentField = locationFields[index - 1]?.name;
+                      const options = getLocationOptions(
+                        administrativeLocations,
+                        name,
+                        formData
+                      );
+
+                      return (
+                        <label key={name} htmlFor={name}>
+                          <span className="mb-2 block text-sm font-semibold text-slate-700">
+                            {label} <span className="text-rose-500">*</span>
+                          </span>
+                          <select
+                            id={name}
+                            name={name}
+                            value={formData[name]}
+                            onChange={updateLocation}
+                            required
+                            disabled={Boolean(parentField && !formData[parentField])}
+                            className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3.5 outline-none transition focus:border-indigo-400 focus:bg-white focus:ring-4 focus:ring-indigo-100 disabled:cursor-not-allowed disabled:opacity-60"
+                          >
+                            <option value="">Select {label.toLowerCase()}</option>
+                            {options.map((option) => (
+                              <option key={option} value={option}>
+                                {option}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      );
+                    })}
                   </div>
                 </div>
               </div>

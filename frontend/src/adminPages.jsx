@@ -34,6 +34,12 @@ import {
   CalendarDays,
   MapPin,
 } from "lucide-react";
+import {
+  emptyLocationFilters,
+  filterByLocation,
+  updateLocationFilter,
+} from "./locationFilterUtils";
+import LocationFilters from "./LocationFilters";
 
 const adminNavigation = [
   { label: "Dashboard", path: "/admin", icon: LayoutDashboard },
@@ -49,12 +55,37 @@ const adminNavigation = [
 ];
 
 const initialMembers = [
-  { id: "MEM-1001", name: "Arjun Reddy", email: "arjun@example.com", category: "Professional", date: "Oct 22, 2026", status: "Pending" },
-  { id: "MEM-1002", name: "Priya Sharma", email: "priya@example.com", category: "Student", date: "Oct 21, 2026", status: "Pending" },
-  { id: "MEM-1003", name: "Rahul Varma", email: "rahul@example.com", category: "Business", date: "Oct 20, 2026", status: "Approved" },
-  { id: "MEM-1004", name: "Sneha Kumar", email: "sneha@example.com", category: "Professional", date: "Oct 19, 2026", status: "Pending" },
-  { id: "MEM-1005", name: "Vikram Rao", email: "vikram@example.com", category: "Business", date: "Oct 18, 2026", status: "Rejected" },
+  { id: "MEM-1001", name: "Arjun Reddy", email: "arjun@example.com", category: "Professional", date: "Oct 22, 2026", status: "Pending", location: "Venkatachalam, Nellore, Andhra Pradesh", state: "Andhra Pradesh", district: "Nellore", mandal: "Nellore Rural", village: "Venkatachalam" },
+  { id: "MEM-1002", name: "Priya Sharma", email: "priya@example.com", category: "Student", date: "Oct 21, 2026", status: "Pending", location: "Chandragiri, Tirupati, Andhra Pradesh", state: "Andhra Pradesh", district: "Tirupati", mandal: "Tirupati Rural", village: "Chandragiri" },
+  { id: "MEM-1003", name: "Rahul Varma", email: "rahul@example.com", category: "Business", date: "Oct 20, 2026", status: "Approved", location: "Anandapuram, Visakhapatnam, Andhra Pradesh", state: "Andhra Pradesh", district: "Visakhapatnam", mandal: "Anandapuram", village: "Anandapuram" },
+  { id: "MEM-1004", name: "Sneha Kumar", email: "sneha@example.com", category: "Professional", date: "Oct 19, 2026", status: "Pending", location: "Shamirpet, Hyderabad, Telangana", state: "Telangana", district: "Hyderabad", mandal: "Secunderabad", village: "Shamirpet" },
+  { id: "MEM-1005", name: "Vikram Rao", email: "vikram@example.com", category: "Business", date: "Oct 18, 2026", status: "Rejected", location: "Dharmasagar, Warangal, Telangana", state: "Telangana", district: "Warangal", mandal: "Hanamkonda", village: "Dharmasagar" },
 ];
+
+const demoAdminScopes = {
+  main: {},
+  state: { state: "Andhra Pradesh" },
+  district: { state: "Andhra Pradesh", district: "Nellore" },
+  mandal: {
+    state: "Andhra Pradesh",
+    district: "Nellore",
+    mandal: "Nellore Rural",
+  },
+  village: {
+    state: "Andhra Pradesh",
+    district: "Nellore",
+    mandal: "Nellore Rural",
+    village: "Venkatachalam",
+  },
+};
+
+const demoAdminRoleLabels = {
+  main: "Main Admin",
+  state: "State Admin",
+  district: "District Admin",
+  mandal: "Mandal Admin",
+  village: "Village Admin",
+};
 
 const initialCommittees = [
   { id: "COM-001", name: "Education Committee", lead: "Arjun Reddy", members: 12, status: "Active" },
@@ -106,6 +137,7 @@ const resourceConfig = {
       ["id", "Member ID"],
       ["name", "Member"],
       ["category", "Category"],
+      ["location", "Location"],
       ["date", "Applied"],
       ["status", "Status"],
     ],
@@ -568,25 +600,50 @@ function ResourcePage({ type }) {
   const [rows, setRows] = useState(config.initialData);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("All");
+  const [adminPreviewRole, setAdminPreviewRole] = useState("main");
+  const [locationFilters, setLocationFilters] = useState(emptyLocationFilters);
   const [notice, setNotice] = useState("");
   const [modal, setModal] = useState(false);
   const [newName, setNewName] = useState("");
   const [newExtra, setNewExtra] = useState("");
+  const adminScope =
+    type === "members" ? demoAdminScopes[adminPreviewRole] : demoAdminScopes.main;
+
+  const scopedRows = useMemo(
+    () =>
+      rows.filter((row) =>
+        Object.entries(adminScope).every(([level, value]) => row[level] === value)
+      ),
+    [rows, adminScope]
+  );
+  const locationScopedRows = useMemo(
+    () => filterByLocation(scopedRows, locationFilters),
+    [scopedRows, locationFilters]
+  );
 
   const filteredRows = useMemo(() => {
     const query = search.toLowerCase().trim();
 
-    return rows.filter((row) => {
+    return locationScopedRows.filter((row) => {
       const values = Object.values(row).join(" ").toLowerCase();
       const matchesSearch = !query || values.includes(query);
       const matchesFilter = filter === "All" || row.status === filter;
       return matchesSearch && matchesFilter;
     });
-  }, [rows, search, filter]);
+  }, [locationScopedRows, search, filter]);
 
-  const pendingCount = rows.filter((row) =>
+  const pendingCount = locationScopedRows.filter((row) =>
     ["Pending", "Under Review", "Draft", "Scheduled"].includes(row.status)
   ).length;
+  const completedCount = locationScopedRows.filter((row) =>
+    ["Approved", "Verified", "Active", "Completed", "Published", "Sent"].includes(row.status)
+  ).length;
+
+  const handleLocationFilterChange = (level, value) => {
+    setLocationFilters((current) =>
+      updateLocationFilter(current, level, value)
+    );
+  };
 
   const setMessage = (message) => {
     setNotice(message);
@@ -692,6 +749,7 @@ function ResourcePage({ type }) {
     setRows((current) => [newRow, ...current]);
     setFilter("All");
     setSearch("");
+    setLocationFilters(emptyLocationFilters);
     setModal(false);
     setMessage("Added to the current page state. It is not saved to a server.");
   };
@@ -725,9 +783,9 @@ function ResourcePage({ type }) {
 
       <div className="mb-6 grid gap-4 sm:grid-cols-3">
         <MetricCard
-          label="Total records"
-          value={rows.length.toString()}
-          note="Records currently loaded on this page"
+          label={type === "members" ? "Members in location" : "Total records"}
+          value={locationScopedRows.length.toString()}
+          note={type === "members" ? "Sample records in the selected admin scope" : "Records currently loaded on this page"}
           icon={PageIcon}
           tone="indigo"
         />
@@ -740,9 +798,7 @@ function ResourcePage({ type }) {
         />
         <MetricCard
           label="Approved / complete"
-          value={rows.filter((row) =>
-            ["Approved", "Verified", "Active", "Completed", "Published", "Sent"].includes(row.status)
-          ).length.toString()}
+          value={completedCount.toString()}
           note="Based on the current page status labels"
           icon={CheckCircle2}
           tone="emerald"
@@ -771,6 +827,46 @@ function ResourcePage({ type }) {
       )}
 
       <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        {type === "members" && (
+          <div className="border-b border-slate-100 p-4 sm:p-5">
+            <div className="mb-4 flex flex-col justify-between gap-3 lg:flex-row lg:items-end">
+              <div>
+                <h3 className="font-bold text-slate-900">Location filters</h3>
+                <p className="mt-1 text-sm text-slate-500">
+                  Preview member records within an admin&apos;s assigned location.
+                </p>
+              </div>
+              <label className="block lg:w-64">
+                <span className="mb-1.5 block text-xs font-semibold text-slate-600">
+                  Preview admin role
+                </span>
+                <select
+                  aria-label="Preview admin role"
+                  value={adminPreviewRole}
+                  onChange={(event) => {
+                    setAdminPreviewRole(event.target.value);
+                    setLocationFilters(emptyLocationFilters);
+                  }}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm text-slate-700 outline-none focus:border-indigo-400"
+                >
+                  {Object.entries(demoAdminRoleLabels).map(([role, label]) => (
+                    <option key={role} value={role}>{label}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <LocationFilters
+              records={scopedRows}
+              filters={locationFilters}
+              fixedFilters={adminScope}
+              onChange={handleLocationFilterChange}
+            />
+            <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-800">
+              Demo only: member locations and admin assignments are sample data.
+              These client-side filters do not enforce access control.
+            </p>
+          </div>
+        )}
         <div className="border-b border-slate-100 p-4 sm:p-5">
           <div className="flex flex-col gap-3 lg:flex-row">
             <div className="relative flex-1">
@@ -800,12 +896,14 @@ function ResourcePage({ type }) {
           </div>
           <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs text-slate-500">
-              Showing {filteredRows.length} of {rows.length} records
+              Showing {filteredRows.length} of {locationScopedRows.length} records
+              {type === "members" ? " in this location scope" : ""}
             </p>
             <button
               onClick={() => {
                 setSearch("");
                 setFilter("All");
+                setLocationFilters(emptyLocationFilters);
               }}
               className="text-xs font-semibold text-indigo-600 hover:text-indigo-800"
             >
@@ -815,7 +913,7 @@ function ResourcePage({ type }) {
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[720px] text-left">
+          <table className="w-full min-w-[900px] text-left">
             <thead className="bg-slate-50">
               <tr>
                 {config.columns.map(([key, label]) => (
@@ -905,7 +1003,7 @@ function ResourcePage({ type }) {
                     <Search className="mx-auto text-slate-300" size={28} />
                     <p className="mt-3 font-semibold text-slate-800">No records found</p>
                     <p className="mt-1 text-sm text-slate-500">
-                      Try changing your search or status filter.
+                      Try changing your search, status, role, or location filters.
                     </p>
                   </td>
                 </tr>
@@ -916,7 +1014,7 @@ function ResourcePage({ type }) {
 
         <div className="border-t border-slate-100 bg-slate-50/70 px-5 py-3">
           <p className="text-xs leading-5 text-slate-500">
-            Changes on this page exist only in browser memory. Connect authenticated server endpoints to persist administrative actions.
+            Changes on this page exist only in browser memory. Demo role scopes are not access controls; enforce member-location authorization on authenticated server endpoints before production use.
           </p>
         </div>
       </section>
@@ -1034,13 +1132,31 @@ export function Communications() {
   return <ResourcePage type="communications" />;
 }
 
-const cityAdmins = [
-  { id: "ADM-001", name: "Arjun Reddy", email: "arjun.admin@example.com" },
-  { id: "ADM-002", name: "Priya Sharma", email: "priya.admin@example.com" },
-  { id: "ADM-003", name: "Rahul Varma", email: "rahul.admin@example.com" },
-  { id: "ADM-004", name: "Sneha Kumar", email: "sneha.admin@example.com" },
-  { id: "ADM-005", name: "Vikram Rao", email: "vikram.admin@example.com" },
-  { id: "ADM-006", name: "Meera Patel", email: "meera.admin@example.com" },
+const districtAdmins = [
+  { id: "DIST-ADM-001", name: "Arjun Reddy", email: "arjun.admin@example.com" },
+  { id: "DIST-ADM-002", name: "Priya Sharma", email: "priya.admin@example.com" },
+  { id: "DIST-ADM-003", name: "Rahul Varma", email: "rahul.admin@example.com" },
+  { id: "DIST-ADM-004", name: "Sneha Kumar", email: "sneha.admin@example.com" },
+  { id: "DIST-ADM-005", name: "Vikram Rao", email: "vikram.admin@example.com" },
+  { id: "DIST-ADM-006", name: "Meera Patel", email: "meera.admin@example.com" },
+];
+
+const mandalAdmins = [
+  { id: "MANDAL-ADM-001", name: "Kiran Reddy", email: "kiran.admin@example.com" },
+  { id: "MANDAL-ADM-002", name: "Ananya Rao", email: "ananya.admin@example.com" },
+  { id: "MANDAL-ADM-003", name: "Suresh Kumar", email: "suresh.admin@example.com" },
+  { id: "MANDAL-ADM-004", name: "Divya Patel", email: "divya.admin@example.com" },
+  { id: "MANDAL-ADM-005", name: "Mohan Varma", email: "mohan.admin@example.com" },
+  { id: "MANDAL-ADM-006", name: "Geeta Sharma", email: "geeta.admin@example.com" },
+];
+
+const villageAdmins = [
+  { id: "VILLAGE-ADM-001", name: "Ravi Naidu", email: "ravi.admin@example.com" },
+  { id: "VILLAGE-ADM-002", name: "Sita Devi", email: "sita.admin@example.com" },
+  { id: "VILLAGE-ADM-003", name: "Manoj Reddy", email: "manoj.admin@example.com" },
+  { id: "VILLAGE-ADM-004", name: "Kavya Kumar", email: "kavya.admin@example.com" },
+  { id: "VILLAGE-ADM-005", name: "Prakash Rao", email: "prakash.admin@example.com" },
+  { id: "VILLAGE-ADM-006", name: "Nisha Patel", email: "nisha.admin@example.com" },
 ];
 
 const stateAdmins = [
@@ -1059,72 +1175,161 @@ const initialStateAdminAssignments = [
   { state: "Maharashtra", adminId: "STATE-005" },
 ];
 
-const initialCityAssignments = [
-  { id: "CITY-001", state: "Andhra Pradesh", city: "Nellore", adminId: "ADM-001", activity: { members: 8, verifications: 2, events: 1, welfare: 1 } },
-  { id: "CITY-002", state: "Andhra Pradesh", city: "Tirupati", adminId: "ADM-002", activity: { members: 5, verifications: 1, events: 2, welfare: 1 } },
-  { id: "CITY-003", state: "Andhra Pradesh", city: "Visakhapatnam", adminId: "ADM-003", activity: { members: 12, verifications: 3, events: 2, welfare: 2 } },
-  { id: "CITY-004", state: "Telangana", city: "Hyderabad", adminId: "ADM-004", activity: { members: 18, verifications: 4, events: 3, welfare: 2 } },
-  { id: "CITY-005", state: "Telangana", city: "Warangal", adminId: "ADM-005", activity: { members: 6, verifications: 1, events: 1, welfare: 1 } },
-  { id: "CITY-006", state: "Tamil Nadu", city: "Chennai", adminId: "ADM-006", activity: { members: 15, verifications: 3, events: 2, welfare: 2 } },
-  { id: "CITY-007", state: "Tamil Nadu", city: "Coimbatore", adminId: "ADM-002", activity: { members: 7, verifications: 2, events: 1, welfare: 1 } },
-  { id: "CITY-008", state: "Karnataka", city: "Bengaluru", adminId: "ADM-003", activity: { members: 20, verifications: 5, events: 4, welfare: 2 } },
-  { id: "CITY-009", state: "Karnataka", city: "Mysuru", adminId: "ADM-004", activity: { members: 5, verifications: 1, events: 1, welfare: 0 } },
-  { id: "CITY-010", state: "Maharashtra", city: "Mumbai", adminId: "ADM-005", activity: { members: 16, verifications: 4, events: 3, welfare: 2 } },
-  { id: "CITY-011", state: "Maharashtra", city: "Pune", adminId: "ADM-006", activity: { members: 9, verifications: 2, events: 2, welfare: 1 } },
+const initialDistrictAssignments = [
+  { id: "DIST-001", state: "Andhra Pradesh", district: "Nellore", adminId: "DIST-ADM-001", activity: { verifications: 2, events: 1, welfare: 1 } },
+  { id: "DIST-002", state: "Andhra Pradesh", district: "Tirupati", adminId: "DIST-ADM-002", activity: { verifications: 1, events: 2, welfare: 1 } },
+  { id: "DIST-003", state: "Andhra Pradesh", district: "Visakhapatnam", adminId: "DIST-ADM-003", activity: { verifications: 3, events: 2, welfare: 2 } },
+  { id: "DIST-012", state: "Andhra Pradesh", district: "NTR", adminId: "DIST-ADM-001", activity: { verifications: 1, events: 1, welfare: 1 } },
+  { id: "DIST-004", state: "Telangana", district: "Hyderabad", adminId: "DIST-ADM-004", activity: { verifications: 4, events: 3, welfare: 2 } },
+  { id: "DIST-005", state: "Telangana", district: "Warangal", adminId: "DIST-ADM-005", activity: { verifications: 1, events: 1, welfare: 1 } },
+  { id: "DIST-006", state: "Tamil Nadu", district: "Chennai", adminId: "DIST-ADM-006", activity: { verifications: 3, events: 2, welfare: 2 } },
+  { id: "DIST-007", state: "Tamil Nadu", district: "Coimbatore", adminId: "DIST-ADM-002", activity: { verifications: 2, events: 1, welfare: 1 } },
+  { id: "DIST-008", state: "Karnataka", district: "Bengaluru Urban", adminId: "DIST-ADM-003", activity: { verifications: 5, events: 4, welfare: 2 } },
+  { id: "DIST-009", state: "Karnataka", district: "Mysuru", adminId: "DIST-ADM-004", activity: { verifications: 1, events: 1, welfare: 0 } },
+  { id: "DIST-010", state: "Maharashtra", district: "Mumbai City", adminId: "DIST-ADM-005", activity: { verifications: 4, events: 3, welfare: 2 } },
+  { id: "DIST-011", state: "Maharashtra", district: "Pune", adminId: "DIST-ADM-006", activity: { verifications: 2, events: 2, welfare: 1 } },
 ];
 
-export function CityStateManagement() {
-  const [assignments, setAssignments] = useState(initialCityAssignments);
+const initialMandalAssignments = [
+  { id: "MANDAL-001", districtId: "DIST-001", mandal: "Nellore Rural", adminId: "MANDAL-ADM-001" },
+  { id: "MANDAL-002", districtId: "DIST-002", mandal: "Tirupati Rural", adminId: "MANDAL-ADM-002" },
+  { id: "MANDAL-003", districtId: "DIST-003", mandal: "Anandapuram", adminId: "MANDAL-ADM-003" },
+  { id: "MANDAL-012", districtId: "DIST-012", mandal: "Vijayawada Rural", adminId: "MANDAL-ADM-001" },
+  { id: "MANDAL-004", districtId: "DIST-004", mandal: "Secunderabad", adminId: "MANDAL-ADM-004" },
+  { id: "MANDAL-005", districtId: "DIST-005", mandal: "Hanamkonda", adminId: "MANDAL-ADM-005" },
+  { id: "MANDAL-006", districtId: "DIST-006", mandal: "Ambattur", adminId: "MANDAL-ADM-006" },
+  { id: "MANDAL-007", districtId: "DIST-007", mandal: "Sulur", adminId: "MANDAL-ADM-002" },
+  { id: "MANDAL-008", districtId: "DIST-008", mandal: "Anekal", adminId: "MANDAL-ADM-003" },
+  { id: "MANDAL-009", districtId: "DIST-009", mandal: "Hunsur", adminId: "MANDAL-ADM-004" },
+  { id: "MANDAL-010", districtId: "DIST-010", mandal: "Andheri", adminId: "MANDAL-ADM-005" },
+  { id: "MANDAL-011", districtId: "DIST-011", mandal: "Haveli", adminId: "MANDAL-ADM-006" },
+];
+
+const initialVillageAssignments = [
+  { id: "VILLAGE-001", mandalId: "MANDAL-001", village: "Venkatachalam", adminId: "VILLAGE-ADM-001" },
+  { id: "VILLAGE-002", mandalId: "MANDAL-002", village: "Chandragiri", adminId: "VILLAGE-ADM-002" },
+  { id: "VILLAGE-003", mandalId: "MANDAL-003", village: "Anandapuram", adminId: "VILLAGE-ADM-003" },
+  { id: "VILLAGE-012", mandalId: "MANDAL-012", village: "Gannavaram", adminId: "VILLAGE-ADM-001" },
+  { id: "VILLAGE-004", mandalId: "MANDAL-004", village: "Shamirpet", adminId: "VILLAGE-ADM-004" },
+  { id: "VILLAGE-005", mandalId: "MANDAL-005", village: "Dharmasagar", adminId: "VILLAGE-ADM-005" },
+  { id: "VILLAGE-006", mandalId: "MANDAL-006", village: "Puzhal", adminId: "VILLAGE-ADM-006" },
+  { id: "VILLAGE-007", mandalId: "MANDAL-007", village: "Sulur", adminId: "VILLAGE-ADM-002" },
+  { id: "VILLAGE-008", mandalId: "MANDAL-008", village: "Attibele", adminId: "VILLAGE-ADM-003" },
+  { id: "VILLAGE-009", mandalId: "MANDAL-009", village: "Varuna", adminId: "VILLAGE-ADM-004" },
+  { id: "VILLAGE-010", mandalId: "MANDAL-010", village: "Gorai", adminId: "VILLAGE-ADM-005" },
+  { id: "VILLAGE-011", mandalId: "MANDAL-011", village: "Uruli Kanchan", adminId: "VILLAGE-ADM-006" },
+];
+
+export function AdminHierarchy() {
+  const [districtAssignments, setDistrictAssignments] = useState(initialDistrictAssignments);
+  const [mandalAssignments, setMandalAssignments] = useState(initialMandalAssignments);
+  const [villageAssignments, setVillageAssignments] = useState(initialVillageAssignments);
   const [stateAdminAssignments, setStateAdminAssignments] = useState(
     initialStateAdminAssignments
   );
   const [previewRole, setPreviewRole] = useState("main");
   const [selectedState, setSelectedState] = useState("Andhra Pradesh");
-  const [selectedCityId, setSelectedCityId] = useState("CITY-001");
+  const [selectedDistrictId, setSelectedDistrictId] = useState("DIST-001");
+  const [selectedMandalId, setSelectedMandalId] = useState("MANDAL-001");
+  const [selectedVillageId, setSelectedVillageId] = useState("VILLAGE-001");
   const [search, setSearch] = useState("");
   const [notice, setNotice] = useState("");
 
   const states = useMemo(
-    () => [...new Set(assignments.map((assignment) => assignment.state))].sort(),
-    [assignments]
+    () => [...new Set(districtAssignments.map((assignment) => assignment.state))].sort(),
+    [districtAssignments]
   );
 
-  const citiesInSelectedState = assignments.filter(
+  const districtsInSelectedState = districtAssignments.filter(
     (assignment) => assignment.state === selectedState
   );
+  const selectedDistrict =
+    districtAssignments.find((assignment) => assignment.id === selectedDistrictId) ??
+    districtsInSelectedState[0];
+  const mandalsInSelectedDistrict = mandalAssignments.filter(
+    (assignment) => assignment.districtId === selectedDistrict?.id
+  );
+  const selectedMandal =
+    mandalAssignments.find((assignment) => assignment.id === selectedMandalId) ??
+    mandalsInSelectedDistrict[0];
+  const villagesInSelectedMandal = villageAssignments.filter(
+    (assignment) => assignment.mandalId === selectedMandal?.id
+  );
+  const selectedVillage =
+    villageAssignments.find((assignment) => assignment.id === selectedVillageId) ??
+    villagesInSelectedMandal[0];
 
-  const visibleAssignments = assignments.filter((assignment) => {
+  const visibleDistrictAssignments = districtAssignments.filter((assignment) => {
     if (previewRole === "main") return true;
     if (assignment.state !== selectedState) return false;
-    return previewRole !== "city" || assignment.id === selectedCityId;
+    return !["district", "mandal", "village"].includes(previewRole) ||
+      assignment.id === selectedDistrict?.id;
   });
 
-  const filteredAssignments = useMemo(() => {
+  const filteredDistrictAssignments = useMemo(() => {
     const query = search.trim().toLowerCase();
 
-    return visibleAssignments.filter((assignment) => {
-      const admin = cityAdmins.find((item) => item.id === assignment.adminId);
-      const matchesSearch =
-        !query ||
-        `${assignment.city} ${assignment.state} ${admin?.name ?? ""} ${admin?.email ?? ""}`
-          .toLowerCase()
-          .includes(query);
+    return visibleDistrictAssignments.filter((district) => {
+      if (!query) return true;
+      const districtAdmin = districtAdmins.find((admin) => admin.id === district.adminId);
+      const districtMandals = mandalAssignments.filter(
+        (mandal) => mandal.districtId === district.id
+      );
+      const districtVillages = villageAssignments.filter((village) =>
+        districtMandals.some((mandal) => mandal.id === village.mandalId)
+      );
+      const searchableValues = [
+        district.district,
+        district.state,
+        districtAdmin?.name,
+        districtAdmin?.email,
+        ...districtMandals.flatMap((mandal) => {
+          const admin = mandalAdmins.find((item) => item.id === mandal.adminId);
+          return [mandal.mandal, admin?.name, admin?.email];
+        }),
+        ...districtVillages.flatMap((village) => {
+          const admin = villageAdmins.find((item) => item.id === village.adminId);
+          return [village.village, admin?.name, admin?.email];
+        }),
+      ];
 
-      return matchesSearch;
+      return searchableValues.join(" ").toLowerCase().includes(query);
     });
-  }, [visibleAssignments, search]);
+  }, [visibleDistrictAssignments, search, mandalAssignments, villageAssignments]);
 
-  const updateCityAdmin = (cityId, adminId) => {
-    const assignment = assignments.find((item) => item.id === cityId);
-    const admin = cityAdmins.find((item) => item.id === adminId);
-    if (!assignment || !admin || previewRole === "city") return;
+  const updateDistrictAdmin = (districtId, adminId) => {
+    const district = districtAssignments.find((item) => item.id === districtId);
+    const admin = districtAdmins.find((item) => item.id === adminId);
+    if (!district || !admin || !["main", "state"].includes(previewRole)) return;
 
-    setAssignments((current) =>
+    setDistrictAssignments((current) =>
       current.map((item) =>
-        item.id === cityId ? { ...item, adminId } : item
+        item.id === districtId ? { ...item, adminId } : item
       )
     );
-    setNotice(`${admin.name} is now assigned to ${assignment.city}.`);
+    setNotice(`${admin.name} is now assigned to ${district.district} district.`);
+  };
+
+  const updateMandalAdmin = (mandalId, adminId) => {
+    const mandal = mandalAssignments.find((item) => item.id === mandalId);
+    const admin = mandalAdmins.find((item) => item.id === adminId);
+    if (!mandal || !admin || !["main", "state", "district"].includes(previewRole)) return;
+
+    setMandalAssignments((current) =>
+      current.map((item) => (item.id === mandalId ? { ...item, adminId } : item))
+    );
+    setNotice(`${admin.name} is now assigned to ${mandal.mandal} mandal.`);
+  };
+
+  const updateVillageAdmin = (villageId, adminId) => {
+    const village = villageAssignments.find((item) => item.id === villageId);
+    const admin = villageAdmins.find((item) => item.id === adminId);
+    if (!village || !admin || !["main", "state", "district", "mandal"].includes(previewRole)) return;
+
+    setVillageAssignments((current) =>
+      current.map((item) => (item.id === villageId ? { ...item, adminId } : item))
+    );
+    setNotice(`${admin.name} is now assigned to ${village.village} village.`);
   };
 
   const updateStateAdmin = (state, adminId) => {
@@ -1141,29 +1346,84 @@ export function CityStateManagement() {
 
   const handleStateChange = (state) => {
     setSelectedState(state);
-    const firstCity = assignments.find((assignment) => assignment.state === state);
-    if (firstCity) setSelectedCityId(firstCity.id);
+    const firstDistrict = districtAssignments.find((assignment) => assignment.state === state);
+    if (firstDistrict) {
+      setSelectedDistrictId(firstDistrict.id);
+      const firstMandal = mandalAssignments.find(
+        (assignment) => assignment.districtId === firstDistrict.id
+      );
+      if (firstMandal) {
+        setSelectedMandalId(firstMandal.id);
+        const firstVillage = villageAssignments.find(
+          (assignment) => assignment.mandalId === firstMandal.id
+        );
+        if (firstVillage) setSelectedVillageId(firstVillage.id);
+      }
+    }
   };
 
-  const selectedCity =
-    assignments.find((assignment) => assignment.id === selectedCityId) ??
-    citiesInSelectedState[0];
+  const handleDistrictChange = (districtId) => {
+    setSelectedDistrictId(districtId);
+    const firstMandal = mandalAssignments.find(
+      (assignment) => assignment.districtId === districtId
+    );
+    if (firstMandal) {
+      setSelectedMandalId(firstMandal.id);
+      const firstVillage = villageAssignments.find(
+        (assignment) => assignment.mandalId === firstMandal.id
+      );
+      if (firstVillage) setSelectedVillageId(firstVillage.id);
+    }
+  };
+
+  const handleMandalChange = (mandalId) => {
+    setSelectedMandalId(mandalId);
+    const firstVillage = villageAssignments.find(
+      (assignment) => assignment.mandalId === mandalId
+    );
+    if (firstVillage) setSelectedVillageId(firstVillage.id);
+  };
+
   const roleHeading =
     previewRole === "main"
-      ? "Main Admin · All states and cities"
+      ? "Main Admin · All states, districts, mandals, and villages"
       : previewRole === "state"
         ? `State Admin · ${selectedState}`
-        : `City Admin · ${selectedCity?.city ?? selectedState}`;
-  const totals = visibleAssignments.reduce(
+        : previewRole === "district"
+          ? `District Admin · ${selectedDistrict?.district ?? selectedState}`
+          : previewRole === "mandal"
+            ? `Mandal Admin · ${selectedMandal?.mandal ?? selectedDistrict?.district ?? selectedState}`
+            : `Village Admin · ${selectedVillage?.village ?? selectedMandal?.mandal ?? selectedState}`;
+  const visibleMandals = mandalAssignments.filter((mandal) => {
+    if (!visibleDistrictAssignments.some((district) => district.id === mandal.districtId)) {
+      return false;
+    }
+    return !["mandal", "village"].includes(previewRole) ||
+      mandal.id === selectedMandal?.id;
+  });
+  const visibleVillages = villageAssignments.filter((village) => {
+    if (!visibleMandals.some((mandal) => mandal.id === village.mandalId)) return false;
+    return previewRole !== "village" || village.id === selectedVillage?.id;
+  });
+  const filteredDistrictIds = new Set(
+    filteredDistrictAssignments.map((district) => district.id)
+  );
+  const filteredMandals = visibleMandals.filter((mandal) =>
+    filteredDistrictIds.has(mandal.districtId)
+  );
+  const filteredMandalIds = new Set(filteredMandals.map((mandal) => mandal.id));
+  const filteredVillages = visibleVillages.filter((village) =>
+    filteredMandalIds.has(village.mandalId)
+  );
+  const totals = filteredDistrictAssignments.reduce(
     (result, assignment) => ({
-      members: result.members + assignment.activity.members,
       verifications: result.verifications + assignment.activity.verifications,
       events: result.events + assignment.activity.events,
       welfare: result.welfare + assignment.activity.welfare,
     }),
-    { members: 0, verifications: 0, events: 0, welfare: 0 }
+    { verifications: 0, events: 0, welfare: 0 }
   );
-  const visibleStates = [...new Set(visibleAssignments.map((item) => item.state))];
+  const visibleStates = [...new Set(filteredDistrictAssignments.map((item) => item.state))];
   const managementAreas = [
     { label: "Members & approvals", path: "/admin/members", icon: Users },
     { label: "Identity verifications", path: "/admin/verification", icon: ShieldCheck },
@@ -1176,7 +1436,7 @@ export function CityStateManagement() {
   return (
     <AdminShell
       title="Admin Hierarchy"
-      description="Preview the main, state, and city administration structure"
+      description="Preview and assign administrators across the state, district, mandal, and village hierarchy"
       icon={MapPin}
     >
       <div className="mb-7">
@@ -1184,16 +1444,16 @@ export function CityStateManagement() {
           Administration overview
         </p>
         <h2 className="mt-2 text-2xl font-bold tracking-tight text-slate-900">
-          Main Admin → State Admin → City Admin
+          Main Admin → State Admin → District Admin → Mandal Admin → Village Admin
         </h2>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">
-          Review activity across the organization or preview the responsibilities
-          and city operations visible at each level.
+          Review activity across the organization or preview and assign administrators
+          at each level of the local administration hierarchy.
         </p>
       </div>
 
       <section className="mb-6 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-        <div className="grid gap-4 md:grid-cols-3">
+        <div className="grid gap-4 md:grid-cols-4">
           <label>
             <span className="mb-2 block text-sm font-semibold text-slate-700">
               Preview role
@@ -1205,7 +1465,9 @@ export function CityStateManagement() {
             >
               <option value="main">Main Admin</option>
               <option value="state">State Admin</option>
-              <option value="city">City Admin</option>
+              <option value="district">District Admin</option>
+              <option value="mandal">Mandal Admin</option>
+              <option value="village">Village Admin</option>
             </select>
           </label>
           {previewRole !== "main" && (
@@ -1224,19 +1486,55 @@ export function CityStateManagement() {
               </select>
             </label>
           )}
-          {previewRole === "city" && (
+          {["district", "mandal", "village"].includes(previewRole) && (
             <label>
               <span className="mb-2 block text-sm font-semibold text-slate-700">
-                City
+                District
               </span>
               <select
-                value={selectedCity?.id ?? ""}
-                onChange={(event) => setSelectedCityId(event.target.value)}
+                value={selectedDistrict?.id ?? ""}
+                onChange={(event) => handleDistrictChange(event.target.value)}
                 className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm text-slate-700 outline-none focus:border-indigo-400"
               >
-                {citiesInSelectedState.map((assignment) => (
+                {districtsInSelectedState.map((assignment) => (
                   <option key={assignment.id} value={assignment.id}>
-                    {assignment.city}
+                    {assignment.district}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {["mandal", "village"].includes(previewRole) && (
+            <label>
+              <span className="mb-2 block text-sm font-semibold text-slate-700">
+                Mandal
+              </span>
+              <select
+                value={selectedMandal?.id ?? ""}
+                onChange={(event) => handleMandalChange(event.target.value)}
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm text-slate-700 outline-none focus:border-indigo-400"
+              >
+                {mandalsInSelectedDistrict.map((assignment) => (
+                  <option key={assignment.id} value={assignment.id}>
+                    {assignment.mandal}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {previewRole === "village" && (
+            <label>
+              <span className="mb-2 block text-sm font-semibold text-slate-700">
+                Village
+              </span>
+              <select
+                value={selectedVillage?.id ?? ""}
+                onChange={(event) => setSelectedVillageId(event.target.value)}
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm text-slate-700 outline-none focus:border-indigo-400"
+              >
+                {villagesInSelectedMandal.map((assignment) => (
+                  <option key={assignment.id} value={assignment.id}>
+                    {assignment.village}
                   </option>
                 ))}
               </select>
@@ -1247,10 +1545,14 @@ export function CityStateManagement() {
           <p className="font-semibold text-indigo-900">{roleHeading}</p>
           <p className="mt-1 text-xs leading-5 text-indigo-800/80">
             {previewRole === "main"
-              ? "Oversees all states, state admins, city admins, and platform activity."
+              ? "Oversees all states, districts, mandals, villages, and platform activity."
               : previewRole === "state"
-                ? "Oversees this state, its cities, city admins, and state-level activity."
-                : "Oversees this city’s members, verifications, events, welfare requests, and other operations."}
+                ? "Oversees this state, its districts, mandals, villages, and state-level activity."
+                : previewRole === "district"
+                  ? "Oversees this district, its mandals, villages, and district-level activity."
+                  : previewRole === "mandal"
+                    ? "Oversees this mandal, its villages, and mandal-level activity."
+                    : "Oversees this village and village-level activity."}
           </p>
         </div>
       </section>
@@ -1264,16 +1566,16 @@ export function CityStateManagement() {
           tone="indigo"
         />
         <MetricCard
-          label="Cities in scope"
-          value={filteredAssignments.length.toString()}
-          note="Each city has one assigned admin"
+          label="Districts in scope"
+          value={filteredDistrictAssignments.length.toString()}
+          note={`${filteredMandals.length} mandals and ${filteredVillages.length} villages`}
           icon={Building2}
           tone="violet"
         />
         <MetricCard
-          label="New member applications"
-          value={totals.members.toString()}
-          note="Sample activity across visible cities"
+          label="Total members"
+          value="—"
+          note="Live member data is not connected"
           icon={Users}
           tone="amber"
         />
@@ -1287,7 +1589,7 @@ export function CityStateManagement() {
         <MetricCard
           label="Upcoming events"
           value={totals.events.toString()}
-          note="Sample events across visible cities"
+          note="Sample events across visible districts"
           icon={CalendarDays}
           tone="emerald"
         />
@@ -1303,8 +1605,8 @@ export function CityStateManagement() {
         />
         <MetricCard
           label="Admins in hierarchy"
-          value={(stateAdmins.length + cityAdmins.length + 1).toString()}
-          note="One main admin, state admins, and city admins"
+          value={(stateAdmins.length + districtAdmins.length + mandalAdmins.length + villageAdmins.length + 1).toString()}
+          note="Main, state, district, mandal, and village admins"
           icon={UserCheck}
           tone="emerald"
         />
@@ -1312,10 +1614,10 @@ export function CityStateManagement() {
 
       <section className="mb-6 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
         <div className="mb-5">
-          <h3 className="font-bold text-slate-900">State and city administrators</h3>
+          <h3 className="font-bold text-slate-900">Administration assignments</h3>
           <p className="mt-1 text-sm text-slate-500">
-            Main Admin can assign State Admins. Main and State Admins can assign
-            one City Admin to each city.
+            Main Admin assigns State Admins; State Admins assign District Admins;
+            District Admins assign Mandal Admins; Mandal Admins assign Village Admins.
           </p>
         </div>
         <div className="space-y-4">
@@ -1326,7 +1628,7 @@ export function CityStateManagement() {
             const stateAdmin = stateAdmins.find(
               (item) => item.id === stateAdminAssignment?.adminId
             );
-            const stateCities = filteredAssignments.filter(
+            const stateDistricts = filteredDistrictAssignments.filter(
               (item) => item.state === state
             );
 
@@ -1339,7 +1641,7 @@ export function CityStateManagement() {
                   <div>
                     <p className="font-bold text-slate-900">{state}</p>
                     <p className="mt-1 text-xs text-slate-500">
-                      {stateCities.length} {stateCities.length === 1 ? "city" : "cities"} in view
+                      {stateDistricts.length} {stateDistricts.length === 1 ? "district" : "districts"} in view
                     </p>
                   </div>
                   {previewRole === "main" ? (
@@ -1368,67 +1670,145 @@ export function CityStateManagement() {
                     </div>
                   )}
                 </div>
-                <div className="divide-y divide-slate-100">
-                  {stateCities.map((assignment) => {
-                    const cityAdmin = cityAdmins.find(
-                      (item) => item.id === assignment.adminId
+                <div className="space-y-3 p-4">
+                  {stateDistricts.map((district) => {
+                    const districtAdmin = districtAdmins.find(
+                      (admin) => admin.id === district.adminId
+                    );
+                    const districtMandals = filteredMandals.filter(
+                      (mandal) => mandal.districtId === district.id
                     );
 
                     return (
-                      <div
-                        key={assignment.id}
-                        className="grid gap-4 p-4 lg:grid-cols-[minmax(120px,0.7fr)_minmax(230px,1.3fr)_1fr]"
-                      >
-                        <div>
-                          <p className="text-sm font-bold text-slate-800">
-                            {assignment.city}
-                          </p>
-                          <p className="mt-1 text-xs text-slate-400">{assignment.id}</p>
-                        </div>
-                        <div>
-                          {previewRole === "city" ? (
-                            <>
-                              <p className="text-xs font-semibold text-slate-500">City Admin</p>
-                              <p className="mt-1 text-sm font-semibold text-slate-800">
-                                {cityAdmin?.name}
-                              </p>
-                              <p className="mt-1 text-xs text-slate-500">
-                                {cityAdmin?.email}
-                              </p>
-                            </>
-                          ) : (
-                            <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600">
-                              City Admin
+                      <article key={district.id} className="rounded-xl border border-slate-200">
+                        <div className="grid gap-4 border-b border-slate-100 bg-slate-50 p-4 md:grid-cols-[minmax(150px,0.7fr)_minmax(230px,1fr)_1fr] md:items-center">
+                          <div>
+                            <p className="text-sm font-bold text-slate-800">{district.district} District</p>
+                            <p className="mt-1 text-xs text-slate-400">{district.id}</p>
+                          </div>
+                          <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600">
+                            District Admin
+                            {["main", "state"].includes(previewRole) ? (
                               <select
-                                value={assignment.adminId}
+                                value={district.adminId}
                                 onChange={(event) =>
-                                  updateCityAdmin(assignment.id, event.target.value)
+                                  updateDistrictAdmin(district.id, event.target.value)
                                 }
                                 className="rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm font-normal text-slate-700"
                               >
-                                {cityAdmins.map((admin) => (
+                                {districtAdmins.map((admin) => (
                                   <option key={admin.id} value={admin.id}>
                                     {admin.name} · {admin.email}
                                   </option>
                                 ))}
                               </select>
-                            </label>
-                          )}
+                            ) : (
+                              <span className="text-sm font-normal text-slate-700">
+                                {districtAdmin?.name ?? "Not assigned"}
+                              </span>
+                            )}
+                          </label>
+                          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                            {[
+                              ["Total members", "—"],
+                              ["Verifications", district.activity.verifications],
+                              ["Events", district.activity.events],
+                              ["Welfare", district.activity.welfare],
+                            ].map(([label, count]) => (
+                              <div key={label} className="rounded-lg bg-white px-3 py-2">
+                                <p className="text-[10px] text-slate-500">{label}</p>
+                                <p className="mt-1 text-sm font-bold text-slate-800">{count}</p>
+                              </div>
+                            ))}
+                          </div>
                         </div>
-                        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                          {[
-                            ["New members", assignment.activity.members],
-                            ["Verifications", assignment.activity.verifications],
-                            ["Events", assignment.activity.events],
-                            ["Welfare", assignment.activity.welfare],
-                          ].map(([label, count]) => (
-                            <div key={label} className="rounded-lg bg-slate-50 px-3 py-2">
-                              <p className="text-[10px] text-slate-500">{label}</p>
-                              <p className="mt-1 text-sm font-bold text-slate-800">{count}</p>
-                            </div>
-                          ))}
+                        <div className="space-y-3 p-3 sm:p-4">
+                          {districtMandals.map((mandal) => {
+                            const mandalAdmin = mandalAdmins.find(
+                              (admin) => admin.id === mandal.adminId
+                            );
+                            const mandalVillages = filteredVillages.filter(
+                              (village) => village.mandalId === mandal.id
+                            );
+
+                            return (
+                              <div key={mandal.id} className="rounded-lg border border-indigo-100 p-3">
+                                <div className="grid gap-3 md:grid-cols-[minmax(150px,0.7fr)_1fr] md:items-center">
+                                  <div>
+                                    <p className="text-sm font-semibold text-slate-800">{mandal.mandal} Mandal</p>
+                                    <p className="mt-1 text-xs text-slate-400">{mandal.id}</p>
+                                  </div>
+                                  <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600">
+                                    Mandal Admin
+                                    {["main", "state", "district"].includes(previewRole) ? (
+                                      <select
+                                        value={mandal.adminId}
+                                        onChange={(event) =>
+                                          updateMandalAdmin(mandal.id, event.target.value)
+                                        }
+                                        className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-slate-700"
+                                      >
+                                        {mandalAdmins.map((admin) => (
+                                          <option key={admin.id} value={admin.id}>
+                                            {admin.name} · {admin.email}
+                                          </option>
+                                        ))}
+                                      </select>
+                                    ) : (
+                                      <span className="text-sm font-normal text-slate-700">
+                                        {mandalAdmin?.name ?? "Not assigned"}
+                                      </span>
+                                    )}
+                                  </label>
+                                </div>
+                                <div className="mt-3 space-y-2 border-t border-slate-100 pt-3">
+                                  {mandalVillages.map((village) => {
+                                    const villageAdmin = villageAdmins.find(
+                                      (admin) => admin.id === village.adminId
+                                    );
+
+                                    return (
+                                      <div
+                                        key={village.id}
+                                        className="grid gap-3 rounded-lg bg-slate-50 p-3 md:grid-cols-[minmax(150px,0.7fr)_1fr] md:items-center"
+                                      >
+                                        <div>
+                                          <p className="text-sm font-medium text-slate-700">
+                                            {village.village} Village
+                                          </p>
+                                          <p className="mt-1 text-xs text-slate-400">{village.id}</p>
+                                        </div>
+                                        <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600">
+                                          Village Admin
+                                          {["main", "state", "district", "mandal"].includes(previewRole) ? (
+                                            <select
+                                              value={village.adminId}
+                                              onChange={(event) =>
+                                                updateVillageAdmin(village.id, event.target.value)
+                                              }
+                                              className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-slate-700"
+                                            >
+                                              {villageAdmins.map((admin) => (
+                                                <option key={admin.id} value={admin.id}>
+                                                  {admin.name} · {admin.email}
+                                                </option>
+                                              ))}
+                                            </select>
+                                          ) : (
+                                            <span className="text-sm font-normal text-slate-700">
+                                              {villageAdmin?.name ?? "Not assigned"}
+                                            </span>
+                                          )}
+                                        </label>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            );
+                          })}
                         </div>
-                      </div>
+                      </article>
                     );
                   })}
                 </div>
@@ -1455,14 +1835,14 @@ export function CityStateManagement() {
               <input
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
-                placeholder="Search city, state, or admin..."
-                aria-label="Search visible cities and admins"
+                placeholder="Search district, mandal, village, or admin..."
+                aria-label="Search visible locations and admins"
                 className="w-full rounded-xl border border-slate-200 bg-slate-50 py-3 pl-10 pr-4 text-sm outline-none focus:border-indigo-400 focus:bg-white focus:ring-4 focus:ring-indigo-50"
               />
             </label>
           </div>
           <p className="mt-4 text-xs text-slate-500">
-            Showing activity for {filteredAssignments.length} of {visibleAssignments.length} cities in this role’s scope
+            Showing {filteredDistrictAssignments.length} of {visibleDistrictAssignments.length} districts in this role’s scope
           </p>
         </div>
         <div className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -1484,8 +1864,9 @@ export function CityStateManagement() {
         </div>
         <div className="border-t border-slate-100 bg-slate-50/70 px-5 py-3">
           <p className="text-xs leading-5 text-slate-500">
-            Activity counts and role previews are illustrative. Admin module
-            records are not yet filtered by role or location.
+            Member totals are unavailable until live member records are connected.
+            Other activity counts and role previews are illustrative, and admin
+            module records are not yet filtered by role or location.
           </p>
         </div>
       </section>

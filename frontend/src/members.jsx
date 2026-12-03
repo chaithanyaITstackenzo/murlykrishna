@@ -18,6 +18,12 @@ import {
   ChevronDown,
   Building2,
 } from "lucide-react";
+import {
+  emptyLocationFilters,
+  filterByLocation,
+  updateLocationFilter,
+} from "./locationFilterUtils";
+import LocationFilters from "./LocationFilters";
 
 const members = [
   {
@@ -26,6 +32,10 @@ const members = [
     role: "Software Engineer",
     company: "TechNova Solutions",
     location: "Hyderabad, India",
+    state: "Telangana",
+    district: "Hyderabad",
+    mandal: "Secunderabad",
+    village: "Shamirpet",
     category: "Technology",
     initials: "AR",
     color: "from-indigo-500 to-violet-600",
@@ -41,6 +51,10 @@ const members = [
     role: "Product Designer",
     company: "Creative Labs",
     location: "Bengaluru, India",
+    state: "Karnataka",
+    district: "Bengaluru Urban",
+    mandal: "Anekal",
+    village: "Attibele",
     category: "Design",
     initials: "PS",
     color: "from-pink-500 to-rose-500",
@@ -56,6 +70,10 @@ const members = [
     role: "Business Consultant",
     company: "Independent",
     location: "Nellore, India",
+    state: "Andhra Pradesh",
+    district: "Nellore",
+    mandal: "Nellore Rural",
+    village: "Venkatachalam",
     category: "Business",
     initials: "RV",
     color: "from-emerald-500 to-teal-600",
@@ -71,6 +89,10 @@ const members = [
     role: "Medical Professional",
     company: "Healthcare Network",
     location: "Chennai, India",
+    state: "Tamil Nadu",
+    district: "Chennai",
+    mandal: "Ambattur",
+    village: "Puzhal",
     category: "Healthcare",
     initials: "SK",
     color: "from-sky-500 to-blue-600",
@@ -86,6 +108,10 @@ const members = [
     role: "Founder & Entrepreneur",
     company: "NextWave Ventures",
     location: "Vijayawada, India",
+    state: "Andhra Pradesh",
+    district: "NTR",
+    mandal: "Vijayawada Rural",
+    village: "Gannavaram",
     category: "Business",
     initials: "VR",
     color: "from-amber-500 to-orange-600",
@@ -101,6 +127,10 @@ const members = [
     role: "Data Analyst",
     company: "Insight Analytics",
     location: "Hyderabad, India",
+    state: "Telangana",
+    district: "Hyderabad",
+    mandal: "Secunderabad",
+    village: "Shamirpet",
     category: "Technology",
     initials: "AR",
     color: "from-fuchsia-500 to-purple-600",
@@ -116,6 +146,10 @@ const members = [
     role: "Civil Engineer",
     company: "BuildRight Group",
     location: "Tirupati, India",
+    state: "Andhra Pradesh",
+    district: "Tirupati",
+    mandal: "Tirupati Rural",
+    village: "Chandragiri",
     category: "Engineering",
     initials: "KN",
     color: "from-cyan-500 to-indigo-600",
@@ -131,6 +165,10 @@ const members = [
     role: "Marketing Manager",
     company: "BrandStory",
     location: "Bengaluru, India",
+    state: "Karnataka",
+    district: "Bengaluru Urban",
+    mandal: "Anekal",
+    village: "Attibele",
     category: "Marketing",
     initials: "MP",
     color: "from-rose-500 to-violet-600",
@@ -155,24 +193,16 @@ const categories = [
 export default function MemberDirectory() {
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("All Members");
-  const [location, setLocation] = useState("All Locations");
+  const [locationFilters, setLocationFilters] = useState(emptyLocationFilters);
   const [sortBy, setSortBy] = useState("name");
   const [selectedMember, setSelectedMember] = useState(null);
   const [favorites, setFavorites] = useState([]);
   const [showFavorites, setShowFavorites] = useState(false);
 
-  const locations = useMemo(
-    () => [
-      "All Locations",
-      ...new Set(members.map((member) => member.location)),
-    ],
-    []
-  );
-
   const filteredMembers = useMemo(() => {
     const query = search.toLowerCase().trim();
 
-    let result = members.filter((member) => {
+    const result = filterByLocation(members, locationFilters).filter((member) => {
       const matchesSearch =
         !query ||
         member.name.toLowerCase().includes(query) ||
@@ -185,16 +215,12 @@ export default function MemberDirectory() {
       const matchesCategory =
         category === "All Members" || member.category === category;
 
-      const matchesLocation =
-        location === "All Locations" || member.location === location;
-
       const matchesFavorite =
         !showFavorites || favorites.includes(member.id);
 
       return (
         matchesSearch &&
         matchesCategory &&
-        matchesLocation &&
         matchesFavorite
       );
     });
@@ -208,7 +234,7 @@ export default function MemberDirectory() {
     }
 
     return result;
-  }, [search, category, location, sortBy, favorites, showFavorites]);
+  }, [search, category, locationFilters, sortBy, favorites, showFavorites]);
 
   const toggleFavorite = (id) => {
     setFavorites((current) =>
@@ -221,7 +247,7 @@ export default function MemberDirectory() {
   const resetFilters = () => {
     setSearch("");
     setCategory("All Members");
-    setLocation("All Locations");
+    setLocationFilters(emptyLocationFilters);
     setSortBy("name");
     setShowFavorites(false);
   };
@@ -348,7 +374,7 @@ export default function MemberDirectory() {
 
         {/* Search and filters */}
         <div className="mb-7 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-          <div className="grid gap-3 md:grid-cols-[1fr_210px_180px]">
+          <div className="grid gap-3 md:grid-cols-[1fr_210px]">
             <div className="relative">
               <Search
                 size={19}
@@ -360,28 +386,6 @@ export default function MemberDirectory() {
                 onChange={(event) => setSearch(event.target.value)}
                 placeholder="Search name, skills, company..."
                 className="w-full rounded-xl border border-slate-200 bg-slate-50 py-3.5 pl-11 pr-4 text-sm outline-none transition placeholder:text-slate-400 focus:border-indigo-400 focus:bg-white focus:ring-4 focus:ring-indigo-50"
-              />
-            </div>
-
-            <div className="relative">
-              <MapPin
-                size={17}
-                className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
-              />
-              <select
-                value={location}
-                onChange={(event) => setLocation(event.target.value)}
-                className="w-full appearance-none rounded-xl border border-slate-200 bg-slate-50 py-3.5 pl-10 pr-9 text-sm text-slate-700 outline-none focus:border-indigo-400 focus:ring-4 focus:ring-indigo-50"
-              >
-                {locations.map((item) => (
-                  <option key={item} value={item}>
-                    {item}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown
-                size={15}
-                className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"
               />
             </div>
 
@@ -406,6 +410,25 @@ export default function MemberDirectory() {
             </div>
           </div>
 
+          <div className="mt-4">
+            <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-700">
+              <MapPin size={16} className="text-indigo-600" />
+              Filter by location
+            </div>
+            <LocationFilters
+              records={members}
+              filters={locationFilters}
+              onChange={(level, value) =>
+                setLocationFilters((current) =>
+                  updateLocationFilter(current, level, value)
+                )
+              }
+            />
+            <p className="mt-2 text-xs text-amber-700">
+              Demo only: these filters use sample profile locations.
+            </p>
+          </div>
+
           <div className="mt-5 flex flex-wrap items-center gap-2">
             {categories.map((item) => (
               <button
@@ -423,7 +446,7 @@ export default function MemberDirectory() {
 
             {(search ||
               category !== "All Members" ||
-              location !== "All Locations" ||
+              Object.values(locationFilters).some(Boolean) ||
               showFavorites) && (
               <button
                 onClick={resetFilters}
