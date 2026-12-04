@@ -1,5 +1,5 @@
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   LayoutDashboard,
   Users,
@@ -53,6 +53,39 @@ const adminNavigation = [
   { label: "Admin Hierarchy", path: "/admin/locations", icon: MapPin },
   { label: "Reports & Settings", path: "/admin/reports", icon: BarChart3 },
 ];
+
+const adminNotifications = [
+  {
+    id: "MEM-1001",
+    title: "New member application",
+    message: "Arjun Reddy submitted an application for review.",
+    time: "Today",
+    href: "/admin/members",
+  },
+  {
+    id: "VER-001",
+    title: "Identity verification pending",
+    message: "Karthik Naidu's identity document is ready for review.",
+    time: "Today",
+    href: "/admin/verification",
+  },
+  {
+    id: "WEL-001",
+    title: "Welfare request submitted",
+    message: "Student Education Assistance needs attention.",
+    time: "Today",
+    href: "/admin/welfare",
+  },
+  {
+    id: "CNT-002",
+    title: "Content awaiting review",
+    message: "Education Support Initiative is waiting for approval.",
+    time: "Today",
+    href: "/admin/content",
+  },
+];
+
+const adminNotificationReadStorageKey = "murlyKrishna.admin.notifications.read";
 
 const initialMembers = [
   { id: "MEM-1001", name: "Arjun Reddy", email: "arjun@example.com", category: "Professional", date: "Oct 22, 2026", status: "Pending", location: "Venkatachalam, Nellore, Andhra Pradesh", state: "Andhra Pradesh", district: "Nellore", mandal: "Nellore Rural", village: "Venkatachalam" },
@@ -125,6 +158,87 @@ const initialMessages = [
   { id: "MSG-002", name: "Community Event Announcement", audience: "All Members", date: "Oct 21, 2026", status: "Sent" },
   { id: "MSG-003", name: "Volunteer Recruitment", audience: "Volunteers", date: "Oct 20, 2026", status: "Scheduled" },
 ];
+
+const initialAdminChats = [
+  {
+    id: "MEM-1001",
+    name: "Arjun Reddy",
+    location: "Venkatachalam, Nellore",
+    messages: [
+      {
+        id: "CHAT-1001-1",
+        sender: "member",
+        text: "Hi, I submitted my membership application. Is anything else needed?",
+        createdAt: "2026-12-04T09:10:00.000Z",
+      },
+      {
+        id: "CHAT-1001-2",
+        sender: "admin",
+        text: "We received it. The team will contact you if any additional documents are needed.",
+        createdAt: "2026-12-04T09:18:00.000Z",
+      },
+    ],
+  },
+  {
+    id: "MEM-1002",
+    name: "Priya Sharma",
+    location: "Chandragiri, Tirupati",
+    messages: [
+      {
+        id: "CHAT-1002-1",
+        sender: "member",
+        text: "Can I update my contact details after submitting the form?",
+        createdAt: "2026-12-04T08:42:00.000Z",
+      },
+      {
+        id: "CHAT-1002-2",
+        sender: "admin",
+        text: "Yes. Please update them from your profile and let us know if you need help.",
+        createdAt: "2026-12-04T08:50:00.000Z",
+      },
+    ],
+  },
+  {
+    id: "MEM-1003",
+    name: "Rahul Varma",
+    location: "Anandapuram, Visakhapatnam",
+    messages: [
+      {
+        id: "CHAT-1003-1",
+        sender: "member",
+        text: "When will the next community event details be shared?",
+        createdAt: "2026-12-03T15:20:00.000Z",
+      },
+      {
+        id: "CHAT-1003-2",
+        sender: "admin",
+        text: "We will post the confirmed schedule in the Events section.",
+        createdAt: "2026-12-03T15:32:00.000Z",
+      },
+    ],
+  },
+  {
+    id: "MEM-1004",
+    name: "Sneha Kumar",
+    location: "Shamirpet, Hyderabad",
+    messages: [
+      {
+        id: "CHAT-1004-1",
+        sender: "member",
+        text: "I uploaded my identity document. Could you confirm it was received?",
+        createdAt: "2026-12-03T12:05:00.000Z",
+      },
+      {
+        id: "CHAT-1004-2",
+        sender: "admin",
+        text: "It is in the review queue. We will update you once the review is complete.",
+        createdAt: "2026-12-03T12:16:00.000Z",
+      },
+    ],
+  },
+];
+
+const adminChatStorageKey = "murlyKrishna.admin.chat.v1";
 
 const resourceConfig = {
   members: {
@@ -290,8 +404,59 @@ function StatusBadge({ status }) {
 
 function AdminShell({ title, description, icon: PageIcon, children }) {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [readNotificationIds, setReadNotificationIds] = useState(() => {
+    if (typeof window === "undefined") return [];
+    const storedIds = window.localStorage.getItem(adminNotificationReadStorageKey);
+    if (!storedIds) return [];
+    const knownIds = new Set(adminNotifications.map((notification) => notification.id));
+    return storedIds
+      .split(",")
+      .filter((id) => knownIds.has(id));
+  });
+  const notificationsRef = useRef(null);
   const currentPath =
     typeof window !== "undefined" ? window.location.pathname : "/admin";
+  const unreadNotificationCount = adminNotifications.filter(
+    (notification) => !readNotificationIds.includes(notification.id)
+  ).length;
+
+  useEffect(() => {
+    if (!notificationsOpen) return undefined;
+
+    const closeOnOutsideClick = (event) => {
+      if (
+        notificationsRef.current &&
+        !notificationsRef.current.contains(event.target)
+      ) {
+        setNotificationsOpen(false);
+      }
+    };
+    const closeOnEscape = (event) => {
+      if (event.key === "Escape") setNotificationsOpen(false);
+    };
+
+    document.addEventListener("mousedown", closeOnOutsideClick);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("mousedown", closeOnOutsideClick);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [notificationsOpen]);
+
+  const saveReadNotificationIds = (ids) => {
+    window.localStorage.setItem(adminNotificationReadStorageKey, ids.join(","));
+    setReadNotificationIds(ids);
+  };
+  const markNotificationRead = (id) => {
+    if (readNotificationIds.includes(id)) return;
+    saveReadNotificationIds([...readNotificationIds, id]);
+  };
+  const markAllNotificationsRead = () => {
+    saveReadNotificationIds(
+      adminNotifications.map((notification) => notification.id)
+    );
+  };
 
   const SidebarContent = () => (
     <div className="flex h-full flex-col">
@@ -427,14 +592,105 @@ function AdminShell({ title, description, icon: PageIcon, children }) {
               <span className="hidden rounded-lg bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-700 sm:inline-flex">
                 Demo environment
               </span>
-              <button
-                aria-label="Notifications"
-                title="Notifications"
-                className="relative rounded-xl border border-slate-200 p-2.5 text-slate-600 transition hover:bg-slate-50"
-              >
-                <Bell size={19} />
-                <span className="absolute right-2 top-2 h-2 w-2 rounded-full border-2 border-white bg-rose-500" />
-              </button>
+              <div ref={notificationsRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => setNotificationsOpen((open) => !open)}
+                  aria-label={`Notifications, ${unreadNotificationCount} unread`}
+                  aria-expanded={notificationsOpen}
+                  aria-controls="admin-notifications-panel"
+                  title="Notifications"
+                  className="relative rounded-xl border border-slate-200 p-2.5 text-slate-600 transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                >
+                  <Bell size={19} />
+                  {unreadNotificationCount > 0 && (
+                    <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-white bg-rose-500 px-1 text-[10px] font-bold text-white">
+                      {unreadNotificationCount}
+                    </span>
+                  )}
+                </button>
+                {notificationsOpen && (
+                  <section
+                    id="admin-notifications-panel"
+                    aria-label="Notifications"
+                    className="absolute right-0 top-[calc(100%+0.75rem)] z-50 w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl"
+                  >
+                    <div className="flex items-start justify-between gap-3 border-b border-slate-100 p-4">
+                      <div>
+                        <h2 className="font-bold text-slate-900">Notifications</h2>
+                        <p className="mt-1 text-xs text-slate-500">
+                          {unreadNotificationCount} unread
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        {unreadNotificationCount > 0 && (
+                          <button
+                            type="button"
+                            onClick={markAllNotificationsRead}
+                            className="rounded-lg px-2 py-1.5 text-xs font-semibold text-indigo-600 hover:bg-indigo-50"
+                          >
+                            Mark all read
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setNotificationsOpen(false)}
+                          aria-label="Close notifications"
+                          className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
+                        >
+                          <X size={17} />
+                        </button>
+                      </div>
+                    </div>
+                    <div className="max-h-80 divide-y divide-slate-100 overflow-y-auto">
+                      {adminNotifications.map((notification) => {
+                        const isRead = readNotificationIds.includes(notification.id);
+
+                        return (
+                          <a
+                            key={notification.id}
+                            href={notification.href}
+                            onClick={() => {
+                              markNotificationRead(notification.id);
+                              setNotificationsOpen(false);
+                            }}
+                            className={`flex gap-3 p-4 transition hover:bg-slate-50 ${
+                              isRead ? "bg-white" : "bg-indigo-50/40"
+                            }`}
+                          >
+                            <span
+                              className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${
+                                isRead ? "bg-slate-300" : "bg-indigo-600"
+                              }`}
+                            />
+                            <span className="min-w-0 flex-1">
+                              <span className="flex items-start justify-between gap-2">
+                                <span className="text-sm font-semibold text-slate-800">
+                                  {notification.title}
+                                </span>
+                                {!isRead && (
+                                  <span className="shrink-0 rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-bold text-indigo-700">
+                                    New
+                                  </span>
+                                )}
+                              </span>
+                              <span className="mt-1 block text-xs leading-5 text-slate-600">
+                                {notification.message}
+                              </span>
+                              <span className="mt-2 block text-[10px] text-slate-400">
+                                {notification.time} · Demo notification
+                              </span>
+                            </span>
+                          </a>
+                        );
+                      })}
+                    </div>
+                    <p className="border-t border-slate-100 bg-slate-50 px-4 py-2.5 text-[10px] leading-4 text-slate-500">
+                      Demo notifications. Read status is saved in this browser.
+                    </p>
+                  </section>
+                )}
+              </div>
               <a
                 href="/profile-setup"
                 aria-label="Admin profile"
@@ -457,7 +713,18 @@ function AdminShell({ title, description, icon: PageIcon, children }) {
   );
 }
 
-function MetricCard({ label, value, note, icon: Icon, tone = "indigo" }) {
+function MetricCard({
+  label,
+  value,
+  note,
+  icon: Icon,
+  tone = "indigo",
+  onClick,
+  isActive = false,
+  actionLabel = "Click to view breakdown",
+  activeLabel = "Showing breakdown",
+  controlsId = "hierarchy-summary-details",
+}) {
   const tones = {
     indigo: "bg-indigo-50 text-indigo-600",
     emerald: "bg-emerald-50 text-emerald-600",
@@ -466,9 +733,18 @@ function MetricCard({ label, value, note, icon: Icon, tone = "indigo" }) {
     rose: "bg-rose-50 text-rose-600",
     sky: "bg-sky-50 text-sky-600",
   };
+  const Card = onClick ? "button" : "div";
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
+    <Card
+      type={onClick ? "button" : undefined}
+      onClick={onClick}
+      aria-expanded={onClick ? isActive : undefined}
+      aria-controls={onClick ? controlsId : undefined}
+      className={`rounded-2xl border bg-white p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 ${
+        isActive ? "border-indigo-300 ring-2 ring-indigo-100" : "border-slate-200"
+      }`}
+    >
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-sm font-medium text-slate-500">{label}</p>
@@ -481,7 +757,12 @@ function MetricCard({ label, value, note, icon: Icon, tone = "indigo" }) {
         </div>
       </div>
       <p className="mt-4 text-xs leading-5 text-slate-500">{note}</p>
-    </div>
+      {onClick && (
+        <p className="mt-1 text-[10px] font-semibold text-indigo-600">
+          {isActive ? activeLabel : actionLabel}
+        </p>
+      )}
+    </Card>
   );
 }
 
@@ -590,6 +871,302 @@ export function AdminDashboard() {
         </div>
       </section>
     </AdminShell>
+  );
+}
+
+function loadAdminChatData() {
+  if (typeof window === "undefined") {
+    return { conversations: initialAdminChats, notice: "" };
+  }
+
+  const savedChats = window.localStorage.getItem(adminChatStorageKey);
+  if (!savedChats) return { conversations: initialAdminChats, notice: "" };
+
+  let parsedChats;
+  try {
+    parsedChats = JSON.parse(savedChats);
+  } catch {
+    return {
+      conversations: initialAdminChats,
+      notice: "Saved chat history could not be read. Showing sample conversations.",
+    };
+  }
+
+  const validMessages = (messages) =>
+    Array.isArray(messages) &&
+    messages.every(
+      (message) =>
+        message &&
+        typeof message.id === "string" &&
+        ["member", "admin"].includes(message.sender) &&
+        typeof message.text === "string" &&
+        typeof message.createdAt === "string"
+    );
+  const savedConversationIds = new Set(
+    Array.isArray(parsedChats) ? parsedChats.map((conversation) => conversation?.id) : []
+  );
+  const isValid =
+    Array.isArray(parsedChats) &&
+    parsedChats.length === initialAdminChats.length &&
+    initialAdminChats.every((conversation) => savedConversationIds.has(conversation.id)) &&
+    parsedChats.every(
+      (conversation) =>
+        conversation &&
+        typeof conversation.name === "string" &&
+        typeof conversation.location === "string" &&
+        validMessages(conversation.messages)
+    );
+
+  return isValid
+    ? { conversations: parsedChats, notice: "" }
+    : {
+        conversations: initialAdminChats,
+        notice: "Saved chat history has an invalid format. Showing sample conversations.",
+      };
+}
+
+function formatAdminChatTime(timestamp) {
+  const date = new Date(timestamp);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+}
+
+function AdminChat() {
+  const [chatData, setChatData] = useState(loadAdminChatData);
+  const [selectedConversationId, setSelectedConversationId] = useState(
+    initialAdminChats[0].id
+  );
+  const [conversationSearch, setConversationSearch] = useState("");
+  const [draft, setDraft] = useState("");
+  const [chatNotice, setChatNotice] = useState(chatData.notice);
+  const messagesEndRef = useRef(null);
+  const selectedConversation =
+    chatData.conversations.find(
+      (conversation) => conversation.id === selectedConversationId
+    ) ?? chatData.conversations[0];
+  const filteredConversations = chatData.conversations.filter((conversation) =>
+    `${conversation.name} ${conversation.location} ${conversation.id}`
+      .toLowerCase()
+      .includes(conversationSearch.trim().toLowerCase())
+  );
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [selectedConversation.id, selectedConversation.messages.length]);
+
+  const sendMessage = (event) => {
+    event.preventDefault();
+    const text = draft.trim();
+    if (!text) return;
+
+    const newMessage = {
+      id: `${selectedConversation.id}-${Date.now()}`,
+      sender: "admin",
+      text,
+      createdAt: new Date().toISOString(),
+    };
+    const updatedConversations = chatData.conversations.map((conversation) =>
+      conversation.id === selectedConversation.id
+        ? { ...conversation, messages: [...conversation.messages, newMessage] }
+        : conversation
+    );
+
+    try {
+      window.localStorage.setItem(
+        adminChatStorageKey,
+        JSON.stringify(updatedConversations)
+      );
+    } catch {
+      setChatNotice("Message could not be saved in this browser. Check storage access and try again.");
+      return;
+    }
+
+    setChatData({ conversations: updatedConversations, notice: "" });
+    setChatNotice("");
+    setDraft("");
+  };
+
+  return (
+    <section className="mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <div className="border-b border-slate-100 p-4 sm:p-5">
+        <div className="flex items-start gap-3">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+            <MessageSquare size={20} />
+          </div>
+          <div>
+            <h3 className="font-bold text-slate-900">Member chat</h3>
+            <p className="mt-1 text-sm text-slate-500">
+              Reply to member conversations from one place.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <div className="grid lg:grid-cols-[300px_minmax(0,1fr)]">
+        <aside className="border-b border-slate-100 lg:border-b-0 lg:border-r">
+          <div className="border-b border-slate-100 p-3">
+            <label className="relative block">
+              <Search
+                size={16}
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+              />
+              <input
+                aria-label="Search conversations"
+                value={conversationSearch}
+                onChange={(event) => setConversationSearch(event.target.value)}
+                placeholder="Search members..."
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-indigo-400 focus:bg-white"
+              />
+            </label>
+          </div>
+          <div className="max-h-72 overflow-y-auto lg:max-h-[520px]">
+            {filteredConversations.map((conversation) => {
+              const latestMessage =
+                conversation.messages[conversation.messages.length - 1];
+              const isSelected = conversation.id === selectedConversation.id;
+
+              return (
+                <button
+                  key={conversation.id}
+                  type="button"
+                  aria-pressed={isSelected}
+                  onClick={() => setSelectedConversationId(conversation.id)}
+                  className={`flex w-full items-start gap-3 border-b border-slate-100 p-4 text-left transition ${
+                    isSelected ? "bg-indigo-50/70" : "hover:bg-slate-50"
+                  }`}
+                >
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-xs font-bold text-indigo-700">
+                    {conversation.name
+                      .split(" ")
+                      .map((part) => part[0])
+                      .join("")
+                      .slice(0, 2)}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center justify-between gap-2">
+                      <span className="truncate text-sm font-semibold text-slate-800">
+                        {conversation.name}
+                      </span>
+                      <span className="shrink-0 text-[10px] text-slate-400">
+                        {latestMessage ? formatAdminChatTime(latestMessage.createdAt) : ""}
+                      </span>
+                    </span>
+                    <span className="mt-1 block truncate text-xs text-slate-500">
+                      {conversation.location}
+                    </span>
+                    <span className="mt-1 block truncate text-xs text-slate-400">
+                      {latestMessage?.text ?? "No messages yet"}
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
+            {filteredConversations.length === 0 && (
+              <p className="p-5 text-center text-sm text-slate-500">
+                No conversations match your search.
+              </p>
+            )}
+          </div>
+        </aside>
+
+        <div className="flex min-h-[480px] flex-col">
+          <div className="flex items-center gap-3 border-b border-slate-100 p-4">
+            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-indigo-100 text-xs font-bold text-indigo-700">
+              {selectedConversation.name
+                .split(" ")
+                .map((part) => part[0])
+                .join("")
+                .slice(0, 2)}
+            </span>
+            <div className="min-w-0">
+              <h4 className="truncate text-sm font-bold text-slate-900">
+                {selectedConversation.name}
+              </h4>
+              <p className="mt-0.5 truncate text-xs text-slate-500">
+                {selectedConversation.id} · {selectedConversation.location}
+              </p>
+            </div>
+          </div>
+
+          <div
+            aria-live="polite"
+            className="flex-1 space-y-3 overflow-y-auto bg-slate-50 p-4"
+          >
+            {selectedConversation.messages.map((message) => {
+              const sentByAdmin = message.sender === "admin";
+
+              return (
+                <div
+                  key={message.id}
+                  className={`flex ${sentByAdmin ? "justify-end" : "justify-start"}`}
+                >
+                  <div
+                    className={`max-w-[85%] rounded-2xl px-4 py-3 ${
+                      sentByAdmin
+                        ? "rounded-br-md bg-indigo-600 text-white"
+                        : "rounded-bl-md border border-slate-200 bg-white text-slate-800"
+                    }`}
+                  >
+                    <p className="whitespace-pre-wrap break-words text-sm leading-5">
+                      {message.text}
+                    </p>
+                    <p
+                      className={`mt-1.5 text-right text-[10px] ${
+                        sentByAdmin ? "text-indigo-100" : "text-slate-400"
+                      }`}
+                    >
+                      {sentByAdmin ? "You" : selectedConversation.name} ·{" "}
+                      {formatAdminChatTime(message.createdAt)}
+                    </p>
+                  </div>
+                </div>
+              );
+            })}
+            <div ref={messagesEndRef} />
+          </div>
+
+          <form onSubmit={sendMessage} className="border-t border-slate-100 p-3 sm:p-4">
+            <div className="flex items-end gap-2">
+              <textarea
+                aria-label={`Message to ${selectedConversation.name}`}
+                value={draft}
+                onChange={(event) => setDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && !event.shiftKey) {
+                    event.preventDefault();
+                    event.currentTarget.form?.requestSubmit();
+                  }
+                }}
+                rows={2}
+                maxLength={2000}
+                placeholder="Write a message... (Enter to send)"
+                className="min-h-12 flex-1 resize-y rounded-xl border border-slate-200 px-3 py-3 text-sm outline-none focus:border-indigo-400 focus:ring-4 focus:ring-indigo-50"
+              />
+              <button
+                type="submit"
+                disabled={!draft.trim()}
+                className="inline-flex h-11 shrink-0 items-center gap-2 rounded-xl bg-indigo-600 px-4 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <Send size={16} />
+                <span className="hidden sm:inline">Send</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <div className="border-t border-slate-100 bg-slate-50 px-4 py-3">
+        {chatNotice ? (
+          <p role="alert" className="text-xs leading-5 text-rose-700">
+            {chatNotice}
+          </p>
+        ) : (
+          <p className="text-xs leading-5 text-slate-500">
+            Demo chat: messages are saved in this browser only and are not delivered to members.
+          </p>
+        )}
+      </div>
+    </section>
   );
 }
 
@@ -1019,6 +1596,8 @@ function ResourcePage({ type }) {
         </div>
       </section>
 
+      {type === "communications" && <AdminChat />}
+
       {notice && (
         <div role="status" className="mt-5 flex items-start gap-3 rounded-xl border border-indigo-100 bg-indigo-50 p-4 text-sm leading-6 text-indigo-800">
           <CheckCircle2 className="mt-0.5 shrink-0" size={18} />
@@ -1206,18 +1785,18 @@ const initialMandalAssignments = [
 ];
 
 const initialVillageAssignments = [
-  { id: "VILLAGE-001", mandalId: "MANDAL-001", village: "Venkatachalam", adminId: "VILLAGE-ADM-001" },
-  { id: "VILLAGE-002", mandalId: "MANDAL-002", village: "Chandragiri", adminId: "VILLAGE-ADM-002" },
-  { id: "VILLAGE-003", mandalId: "MANDAL-003", village: "Anandapuram", adminId: "VILLAGE-ADM-003" },
-  { id: "VILLAGE-012", mandalId: "MANDAL-012", village: "Gannavaram", adminId: "VILLAGE-ADM-001" },
-  { id: "VILLAGE-004", mandalId: "MANDAL-004", village: "Shamirpet", adminId: "VILLAGE-ADM-004" },
-  { id: "VILLAGE-005", mandalId: "MANDAL-005", village: "Dharmasagar", adminId: "VILLAGE-ADM-005" },
-  { id: "VILLAGE-006", mandalId: "MANDAL-006", village: "Puzhal", adminId: "VILLAGE-ADM-006" },
-  { id: "VILLAGE-007", mandalId: "MANDAL-007", village: "Sulur", adminId: "VILLAGE-ADM-002" },
-  { id: "VILLAGE-008", mandalId: "MANDAL-008", village: "Attibele", adminId: "VILLAGE-ADM-003" },
-  { id: "VILLAGE-009", mandalId: "MANDAL-009", village: "Varuna", adminId: "VILLAGE-ADM-004" },
-  { id: "VILLAGE-010", mandalId: "MANDAL-010", village: "Gorai", adminId: "VILLAGE-ADM-005" },
-  { id: "VILLAGE-011", mandalId: "MANDAL-011", village: "Uruli Kanchan", adminId: "VILLAGE-ADM-006" },
+  { id: "VILLAGE-001", mandalId: "MANDAL-001", village: "Venkatachalam", adminId: "VILLAGE-ADM-001", memberCount: 24 },
+  { id: "VILLAGE-002", mandalId: "MANDAL-002", village: "Chandragiri", adminId: "VILLAGE-ADM-002", memberCount: 18 },
+  { id: "VILLAGE-003", mandalId: "MANDAL-003", village: "Anandapuram", adminId: "VILLAGE-ADM-003", memberCount: 31 },
+  { id: "VILLAGE-012", mandalId: "MANDAL-012", village: "Gannavaram", adminId: "VILLAGE-ADM-001", memberCount: 20 },
+  { id: "VILLAGE-004", mandalId: "MANDAL-004", village: "Shamirpet", adminId: "VILLAGE-ADM-004", memberCount: 40 },
+  { id: "VILLAGE-005", mandalId: "MANDAL-005", village: "Dharmasagar", adminId: "VILLAGE-ADM-005", memberCount: 16 },
+  { id: "VILLAGE-006", mandalId: "MANDAL-006", village: "Puzhal", adminId: "VILLAGE-ADM-006", memberCount: 30 },
+  { id: "VILLAGE-007", mandalId: "MANDAL-007", village: "Sulur", adminId: "VILLAGE-ADM-002", memberCount: 22 },
+  { id: "VILLAGE-008", mandalId: "MANDAL-008", village: "Attibele", adminId: "VILLAGE-ADM-003", memberCount: 37 },
+  { id: "VILLAGE-009", mandalId: "MANDAL-009", village: "Varuna", adminId: "VILLAGE-ADM-004", memberCount: 14 },
+  { id: "VILLAGE-010", mandalId: "MANDAL-010", village: "Gorai", adminId: "VILLAGE-ADM-005", memberCount: 45 },
+  { id: "VILLAGE-011", mandalId: "MANDAL-011", village: "Uruli Kanchan", adminId: "VILLAGE-ADM-006", memberCount: 28 },
 ];
 
 export function AdminHierarchy() {
@@ -1228,6 +1807,11 @@ export function AdminHierarchy() {
     initialStateAdminAssignments
   );
   const [previewRole, setPreviewRole] = useState("main");
+  const [activeSummary, setActiveSummary] = useState(null);
+  const [summaryStateFilter, setSummaryStateFilter] = useState("all");
+  const [summaryDistrictFilter, setSummaryDistrictFilter] = useState("all");
+  const [summaryMandalFilter, setSummaryMandalFilter] = useState("all");
+  const [summaryVillageFilter, setSummaryVillageFilter] = useState("all");
   const [selectedState, setSelectedState] = useState("Andhra Pradesh");
   const [selectedDistrictId, setSelectedDistrictId] = useState("DIST-001");
   const [selectedMandalId, setSelectedMandalId] = useState("MANDAL-001");
@@ -1405,6 +1989,10 @@ export function AdminHierarchy() {
     if (!visibleMandals.some((mandal) => mandal.id === village.mandalId)) return false;
     return previewRole !== "village" || village.id === selectedVillage?.id;
   });
+  const memberTotal = visibleVillages.reduce(
+    (total, village) => total + village.memberCount,
+    0
+  );
   const filteredDistrictIds = new Set(
     filteredDistrictAssignments.map((district) => district.id)
   );
@@ -1424,6 +2012,224 @@ export function AdminHierarchy() {
     { verifications: 0, events: 0, welfare: 0 }
   );
   const visibleStates = [...new Set(filteredDistrictAssignments.map((item) => item.state))];
+  const districtSummaryRows = filteredDistrictAssignments.map((district) => {
+    const districtMandals = filteredMandals.filter(
+      (mandal) => mandal.districtId === district.id
+    );
+    const districtMandalIds = new Set(districtMandals.map((mandal) => mandal.id));
+    const districtVillages = filteredVillages.filter((village) =>
+      districtMandalIds.has(village.mandalId)
+    );
+    const admin = districtAdmins.find((item) => item.id === district.adminId);
+
+    return {
+      title: `${district.district} District`,
+      detail: `${district.state} · District Admin: ${admin?.name ?? "Not assigned"}`,
+      value: `${districtMandals.length} mandals · ${districtVillages.length} villages`,
+      state: district.state,
+    };
+  });
+  const stateSummaryRows = visibleStates.map((state) => {
+    const assignment = stateAdminAssignments.find((item) => item.state === state);
+    const admin = stateAdmins.find((item) => item.id === assignment?.adminId);
+    const districtCount = filteredDistrictAssignments.filter(
+      (district) => district.state === state
+    ).length;
+
+    return {
+      title: state,
+      detail: `State Admin: ${admin?.name ?? "Not assigned"}`,
+      value: `${districtCount} districts`,
+    };
+  });
+  const memberSummaryRows = visibleVillages.map((village) => {
+    const mandal = mandalAssignments.find((item) => item.id === village.mandalId);
+    const district = districtAssignments.find(
+      (item) => item.id === mandal?.districtId
+    );
+
+    return {
+      title: `${village.village} Village`,
+      detail: [mandal?.mandal, district?.district, district?.state]
+        .filter(Boolean)
+        .join(" · "),
+      value: `${village.memberCount} members`,
+      state: district?.state,
+      districtId: district?.id,
+      district: district?.district,
+      mandalId: mandal?.id,
+      mandal: mandal?.mandal,
+      villageId: village.id,
+      village: village.village,
+    };
+  });
+  const adminMap = new Map();
+  const addScopedAdmin = (admin, role, location) => {
+    if (!admin) return;
+    const existing = adminMap.get(admin.id) ?? {
+      title: admin.name,
+      email: admin.email,
+      role,
+      locations: new Set(),
+    };
+    existing.locations.add(location);
+    adminMap.set(admin.id, existing);
+  };
+
+  if (previewRole === "main") {
+    adminMap.set("MAIN-ADMIN", {
+      title: "Main Admin",
+      email: "Organization-wide",
+      role: "Main Admin",
+      locations: new Set(["All locations"]),
+    });
+  }
+  for (const state of new Set(visibleDistrictAssignments.map((district) => district.state))) {
+    const assignment = stateAdminAssignments.find((item) => item.state === state);
+    addScopedAdmin(
+      stateAdmins.find((admin) => admin.id === assignment?.adminId),
+      "State Admin",
+      state
+    );
+  }
+  for (const district of visibleDistrictAssignments) {
+    addScopedAdmin(
+      districtAdmins.find((admin) => admin.id === district.adminId),
+      "District Admin",
+      district.district
+    );
+  }
+  for (const mandal of visibleMandals) {
+    addScopedAdmin(
+      mandalAdmins.find((admin) => admin.id === mandal.adminId),
+      "Mandal Admin",
+      mandal.mandal
+    );
+  }
+  for (const village of visibleVillages) {
+    addScopedAdmin(
+      villageAdmins.find((admin) => admin.id === village.adminId),
+      "Village Admin",
+      village.village
+    );
+  }
+  const adminSummaryRows = [...adminMap.values()].map((admin) => ({
+    title: admin.title,
+    detail: `${admin.role} · ${admin.email} · ${[...admin.locations].join(", ")}`,
+    value: admin.role,
+  }));
+  const activitySummaryRows = (activity, label) =>
+    filteredDistrictAssignments.map((district) => ({
+      title: `${district.district} District`,
+      detail: district.state,
+      value: `${district.activity[activity]} ${label}`,
+    }));
+  const summaryDetails = {
+    states: {
+      title: "States in scope",
+      description: "State administrators and district coverage in the current scope.",
+      rows: stateSummaryRows,
+    },
+    districts: {
+      title: "Districts in scope",
+      description: "District admin assignments and the mandals and villages below them.",
+      rows: districtSummaryRows,
+    },
+    members: {
+      title: "Member totals by village",
+      description: "Demo member totals for villages included in the selected admin scope.",
+      rows: memberSummaryRows,
+    },
+    verifications: {
+      title: "Pending verifications by district",
+      description: "Sample verification counts across districts in the current scope.",
+      rows: activitySummaryRows("verifications", "pending"),
+    },
+    events: {
+      title: "Upcoming events by district",
+      description: "Sample event counts across districts in the current scope.",
+      rows: activitySummaryRows("events", "events"),
+    },
+    welfare: {
+      title: "Open welfare requests by district",
+      description: "Sample welfare request counts across districts in the current scope.",
+      rows: activitySummaryRows("welfare", "requests"),
+    },
+    admins: {
+      title: "Admins in hierarchy",
+      description: "Administrators assigned to locations in the current admin scope.",
+      rows: adminSummaryRows,
+    },
+  };
+  const summaryStateRows =
+    activeSummary === "districts"
+      ? districtSummaryRows
+      : activeSummary === "members"
+        ? memberSummaryRows
+        : [];
+  const summaryStateOptions = [
+    ...new Set(summaryStateRows.map((row) => row.state).filter(Boolean)),
+  ].sort();
+  const memberRowsByState = memberSummaryRows.filter(
+    (row) => summaryStateFilter === "all" || row.state === summaryStateFilter
+  );
+  const summaryDistrictOptions = [
+    ...new Map(
+      memberRowsByState.map((row) => [row.districtId, row.district])
+    ).entries(),
+  ]
+    .filter(([value, label]) => value && label)
+    .map(([value, label]) => ({ value, label }))
+    .sort((left, right) => left.label.localeCompare(right.label));
+  const memberRowsByDistrict = memberRowsByState.filter(
+    (row) =>
+      summaryDistrictFilter === "all" || row.districtId === summaryDistrictFilter
+  );
+  const summaryMandalOptions = [
+    ...new Map(
+      memberRowsByDistrict.map((row) => [row.mandalId, row.mandal])
+    ).entries(),
+  ]
+    .filter(([value, label]) => value && label)
+    .map(([value, label]) => ({ value, label }))
+    .sort((left, right) => left.label.localeCompare(right.label));
+  const memberRowsByMandal = memberRowsByDistrict.filter(
+    (row) => summaryMandalFilter === "all" || row.mandalId === summaryMandalFilter
+  );
+  const summaryVillageOptions = [
+    ...new Map(
+      memberRowsByMandal.map((row) => [row.villageId, row.village])
+    ).entries(),
+  ]
+    .filter(([value, label]) => value && label)
+    .map(([value, label]) => ({ value, label }))
+    .sort((left, right) => left.label.localeCompare(right.label));
+  const activeSummaryRows = activeSummary
+    ? summaryDetails[activeSummary].rows.filter((row) => {
+        if (activeSummary === "districts") {
+          return summaryStateFilter === "all" || row.state === summaryStateFilter;
+        }
+        if (activeSummary !== "members") return true;
+        return (
+          (summaryStateFilter === "all" || row.state === summaryStateFilter) &&
+          (summaryDistrictFilter === "all" ||
+            row.districtId === summaryDistrictFilter) &&
+          (summaryMandalFilter === "all" || row.mandalId === summaryMandalFilter) &&
+          (summaryVillageFilter === "all" || row.villageId === summaryVillageFilter)
+        );
+      })
+    : [];
+  const toggleSummary = (key) => {
+    if (activeSummary === key) {
+      setActiveSummary(null);
+      return;
+    }
+    setSummaryStateFilter("all");
+    setSummaryDistrictFilter("all");
+    setSummaryMandalFilter("all");
+    setSummaryVillageFilter("all");
+    setActiveSummary(key);
+  };
   const managementAreas = [
     { label: "Members & approvals", path: "/admin/members", icon: Users },
     { label: "Identity verifications", path: "/admin/verification", icon: ShieldCheck },
@@ -1564,6 +2370,8 @@ export function AdminHierarchy() {
           note={previewRole === "main" ? "Organization-wide view" : "Based on selected role"}
           icon={MapPin}
           tone="indigo"
+          onClick={() => toggleSummary("states")}
+          isActive={activeSummary === "states"}
         />
         <MetricCard
           label="Districts in scope"
@@ -1571,13 +2379,17 @@ export function AdminHierarchy() {
           note={`${filteredMandals.length} mandals and ${filteredVillages.length} villages`}
           icon={Building2}
           tone="violet"
+          onClick={() => toggleSummary("districts")}
+          isActive={activeSummary === "districts"}
         />
         <MetricCard
           label="Total members"
-          value="—"
-          note="Live member data is not connected"
+          value={memberTotal.toString()}
+          note="Demo total for the selected admin location"
           icon={Users}
           tone="amber"
+          onClick={() => toggleSummary("members")}
+          isActive={activeSummary === "members"}
         />
         <MetricCard
           label="Pending verifications"
@@ -1585,6 +2397,8 @@ export function AdminHierarchy() {
           note="Sample identity review queue"
           icon={ShieldCheck}
           tone="sky"
+          onClick={() => toggleSummary("verifications")}
+          isActive={activeSummary === "verifications"}
         />
         <MetricCard
           label="Upcoming events"
@@ -1592,6 +2406,8 @@ export function AdminHierarchy() {
           note="Sample events across visible districts"
           icon={CalendarDays}
           tone="emerald"
+          onClick={() => toggleSummary("events")}
+          isActive={activeSummary === "events"}
         />
       </div>
 
@@ -1602,15 +2418,180 @@ export function AdminHierarchy() {
           note="Sample requests needing attention"
           icon={HandHeart}
           tone="rose"
+          onClick={() => toggleSummary("welfare")}
+          isActive={activeSummary === "welfare"}
         />
         <MetricCard
           label="Admins in hierarchy"
-          value={(stateAdmins.length + districtAdmins.length + mandalAdmins.length + villageAdmins.length + 1).toString()}
-          note="Main, state, district, mandal, and village admins"
+          value={adminSummaryRows.length.toString()}
+          note={previewRole === "main"
+            ? "Main, state, district, mandal, and village admins"
+            : "Admins assigned within selected location scope"}
           icon={UserCheck}
           tone="emerald"
+          onClick={() => toggleSummary("admins")}
+          isActive={activeSummary === "admins"}
         />
       </div>
+
+      {activeSummary && (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-slate-950/60 p-4 backdrop-blur-sm"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setActiveSummary(null);
+          }}
+        >
+          <section
+            id="hierarchy-summary-details"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="hierarchy-summary-title"
+            className="my-auto max-h-[85vh] w-full max-w-4xl overflow-y-auto rounded-2xl bg-white p-4 shadow-2xl sm:p-6"
+          >
+            <div className="mb-4 flex flex-col gap-4">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <h3 id="hierarchy-summary-title" className="font-bold text-slate-900">
+                    {summaryDetails[activeSummary].title}
+                  </h3>
+                  <p className="mt-1 text-sm text-slate-500">
+                    {summaryDetails[activeSummary].description}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveSummary(null)}
+                  aria-label="Close summary details"
+                  className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+              {activeSummary === "members" ? (
+                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                  <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600">
+                    State
+                    <select
+                      value={summaryStateFilter}
+                      onChange={(event) => {
+                        setSummaryStateFilter(event.target.value);
+                        setSummaryDistrictFilter("all");
+                        setSummaryMandalFilter("all");
+                        setSummaryVillageFilter("all");
+                      }}
+                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-slate-700 outline-none focus:border-indigo-400"
+                    >
+                      <option value="all">All states</option>
+                      {summaryStateOptions.map((state) => (
+                        <option key={state} value={state}>
+                          {state}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600">
+                    District
+                    <select
+                      value={summaryDistrictFilter}
+                      onChange={(event) => {
+                        setSummaryDistrictFilter(event.target.value);
+                        setSummaryMandalFilter("all");
+                        setSummaryVillageFilter("all");
+                      }}
+                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-slate-700 outline-none focus:border-indigo-400"
+                    >
+                      <option value="all">All districts</option>
+                      {summaryDistrictOptions.map((district) => (
+                        <option key={district.value} value={district.value}>
+                          {district.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600">
+                    Mandal
+                    <select
+                      value={summaryMandalFilter}
+                      onChange={(event) => {
+                        setSummaryMandalFilter(event.target.value);
+                        setSummaryVillageFilter("all");
+                      }}
+                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-slate-700 outline-none focus:border-indigo-400"
+                    >
+                      <option value="all">All mandals</option>
+                      {summaryMandalOptions.map((mandal) => (
+                        <option key={mandal.value} value={mandal.value}>
+                          {mandal.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600">
+                    Village
+                    <select
+                      value={summaryVillageFilter}
+                      onChange={(event) => setSummaryVillageFilter(event.target.value)}
+                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-slate-700 outline-none focus:border-indigo-400"
+                    >
+                      <option value="all">All villages</option>
+                      {summaryVillageOptions.map((village) => (
+                        <option key={village.value} value={village.value}>
+                          {village.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+              ) : activeSummary === "districts" ? (
+                <label className="flex max-w-xs flex-col gap-1 text-xs font-semibold text-slate-600">
+                  Filter by state
+                  <select
+                    value={summaryStateFilter}
+                    onChange={(event) => setSummaryStateFilter(event.target.value)}
+                    className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-slate-700 outline-none focus:border-indigo-400"
+                  >
+                    <option value="all">All states</option>
+                    {summaryStateOptions.map((state) => (
+                      <option key={state} value={state}>
+                        {state}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
+            </div>
+            {activeSummaryRows.length > 0 ? (
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {activeSummaryRows.map((row, index) => (
+                  <article
+                    key={`${row.title}-${index}`}
+                    className="flex items-start justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50 p-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-slate-800">{row.title}</p>
+                      <p className="mt-1 break-words text-xs leading-5 text-slate-500">
+                        {row.detail}
+                      </p>
+                    </div>
+                    <p className="shrink-0 text-right text-xs font-bold text-indigo-700">
+                      {row.value}
+                    </p>
+                  </article>
+                ))}
+              </div>
+            ) : (
+              <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-500">
+                {summaryStateFilter !== "all"
+                  ? `No records are available for ${summaryStateFilter}.`
+                  : "No records are available in this admin scope."}
+              </p>
+            )}
+            <p className="mt-4 text-xs text-slate-400">
+              These are demo summaries; connect live records to show production data.
+            </p>
+          </section>
+        </div>
+      )}
 
       <section className="mb-6 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
         <div className="mb-5">
@@ -1678,6 +2659,12 @@ export function AdminHierarchy() {
                     const districtMandals = filteredMandals.filter(
                       (mandal) => mandal.districtId === district.id
                     );
+                    const districtMandalIds = mandalAssignments
+                      .filter((mandal) => mandal.districtId === district.id)
+                      .map((mandal) => mandal.id);
+                    const districtMemberTotal = villageAssignments
+                      .filter((village) => districtMandalIds.includes(village.mandalId))
+                      .reduce((total, village) => total + village.memberCount, 0);
 
                     return (
                       <article key={district.id} className="rounded-xl border border-slate-200">
@@ -1710,7 +2697,7 @@ export function AdminHierarchy() {
                           </label>
                           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                             {[
-                              ["Total members", "—"],
+                              ["Total members", districtMemberTotal],
                               ["Verifications", district.activity.verifications],
                               ["Events", district.activity.events],
                               ["Welfare", district.activity.welfare],
@@ -1730,10 +2717,13 @@ export function AdminHierarchy() {
                             const mandalVillages = filteredVillages.filter(
                               (village) => village.mandalId === mandal.id
                             );
+                            const mandalMemberTotal = villageAssignments
+                              .filter((village) => village.mandalId === mandal.id)
+                              .reduce((total, village) => total + village.memberCount, 0);
 
                             return (
                               <div key={mandal.id} className="rounded-lg border border-indigo-100 p-3">
-                                <div className="grid gap-3 md:grid-cols-[minmax(150px,0.7fr)_1fr] md:items-center">
+                                <div className="grid gap-3 lg:grid-cols-[minmax(150px,0.7fr)_minmax(200px,1fr)_140px] lg:items-center">
                                   <div>
                                     <p className="text-sm font-semibold text-slate-800">{mandal.mandal} Mandal</p>
                                     <p className="mt-1 text-xs text-slate-400">{mandal.id}</p>
@@ -1760,6 +2750,10 @@ export function AdminHierarchy() {
                                       </span>
                                     )}
                                   </label>
+                                  <div className="rounded-lg border border-indigo-100 bg-white px-3 py-2">
+                                    <p className="text-[10px] text-slate-500">Total members</p>
+                                    <p className="mt-1 text-sm font-bold text-slate-800">{mandalMemberTotal}</p>
+                                  </div>
                                 </div>
                                 <div className="mt-3 space-y-2 border-t border-slate-100 pt-3">
                                   {mandalVillages.map((village) => {
@@ -1770,7 +2764,7 @@ export function AdminHierarchy() {
                                     return (
                                       <div
                                         key={village.id}
-                                        className="grid gap-3 rounded-lg bg-slate-50 p-3 md:grid-cols-[minmax(150px,0.7fr)_1fr] md:items-center"
+                                        className="grid gap-3 rounded-lg bg-slate-50 p-3 lg:grid-cols-[minmax(150px,0.7fr)_minmax(200px,1fr)_140px] lg:items-center"
                                       >
                                         <div>
                                           <p className="text-sm font-medium text-slate-700">
@@ -1800,6 +2794,10 @@ export function AdminHierarchy() {
                                             </span>
                                           )}
                                         </label>
+                                        <div className="rounded-lg border border-slate-200 bg-white px-3 py-2">
+                                          <p className="text-[10px] text-slate-500">Total members</p>
+                                          <p className="mt-1 text-sm font-bold text-slate-800">{village.memberCount}</p>
+                                        </div>
                                       </div>
                                     );
                                   })}
@@ -1864,9 +2862,9 @@ export function AdminHierarchy() {
         </div>
         <div className="border-t border-slate-100 bg-slate-50/70 px-5 py-3">
           <p className="text-xs leading-5 text-slate-500">
-            Member totals are unavailable until live member records are connected.
-            Other activity counts and role previews are illustrative, and admin
-            module records are not yet filtered by role or location.
+            Member totals are demo values and should be replaced with live member
+            records when connected. Other activity counts and role previews are
+            illustrative, and admin module records are not yet filtered by role or location.
           </p>
         </div>
       </section>
@@ -1892,11 +2890,253 @@ export function AdminHierarchy() {
   );
 }
 
+const reportLabelsByPeriod = {
+  "7 days": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+  "30 days": ["Week 1", "Week 2", "Week 3", "Week 4"],
+  "90 days": ["Month 1", "Month 2", "Month 3"],
+  "12 months": ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
+};
+
+const reportValuesByPeriod = {
+  memberGrowth: {
+    "7 days": [2450, 2454, 2458, 2463, 2468, 2477, 2486],
+    "30 days": [2204, 2270, 2372, 2486],
+    "90 days": [1560, 2050, 2486],
+    "12 months": [860, 980, 1100, 1250, 1430, 1580, 1740, 1920, 2070, 2230, 2380, 2486],
+  },
+  engagement: {
+    "7 days": [55, 57, 59, 61, 64, 66, 68.4],
+    "30 days": [61, 64.5, 66.1, 68.4],
+    "90 days": [55, 62, 68.4],
+    "12 months": [44, 47, 49, 52, 54, 56, 58, 60, 62, 65, 66, 68.4],
+  },
+  content: {
+    "7 days": [3, 5, 4, 7, 6, 9, 14],
+    "30 days": [8, 10, 12, 18],
+    "90 days": [12, 16, 20],
+    "12 months": [1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7],
+  },
+  transactions: {
+    "7 days": [38, 42, 45, 43, 51, 48, 57],
+    "30 days": [71, 78, 82, 93],
+    "90 days": [95, 108, 121],
+    "12 months": [18, 20, 22, 23, 24, 25, 26, 27, 28, 30, 39, 42],
+  },
+};
+
+function ReportGraph({ report }) {
+  const width = 720;
+  const height = 320;
+  const padding = { top: 20, right: 20, bottom: 46, left: 58 };
+  const plotWidth = width - padding.left - padding.right;
+  const plotHeight = height - padding.top - padding.bottom;
+  const seriesValues = report.series.map((point) => point.value);
+  const minValue =
+    report.chartType === "line" && report.unit !== "%"
+      ? Math.floor(Math.min(...seriesValues) * 0.9)
+      : 0;
+  const maxValue =
+    report.unit === "%"
+      ? 100
+      : Math.ceil(Math.max(...seriesValues) * 1.1);
+  const valueRange = maxValue - minValue;
+  const baseline = padding.top + plotHeight;
+  const points = report.series.map((point, index) => ({
+    ...point,
+    x: padding.left + ((index + 0.5) / report.series.length) * plotWidth,
+    y:
+      padding.top +
+      plotHeight -
+      ((point.value - minValue) / valueRange) * plotHeight,
+  }));
+  const linePath = points
+    .map((point, index) => `${index === 0 ? "M" : "L"} ${point.x} ${point.y}`)
+    .join(" ");
+  const areaPath =
+    points.length > 0
+      ? `${linePath} L ${points[points.length - 1].x} ${baseline} L ${points[0].x} ${baseline} Z`
+      : "";
+  const barWidth = Math.min(34, (plotWidth / report.series.length) * 0.55);
+
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white p-3 sm:p-5">
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+        <h4 className="font-semibold text-slate-800">{report.chartTitle}</h4>
+        <p className="text-xs text-slate-500">{report.period} · demo data</p>
+      </div>
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        role="img"
+        aria-label={`${report.chartTitle} graph for ${report.period}`}
+        className="h-auto w-full"
+      >
+        {[0, 1, 2, 3, 4].map((tick) => {
+          const value = minValue + (valueRange / 4) * tick;
+          const y =
+            padding.top + plotHeight - ((value - minValue) / valueRange) * plotHeight;
+
+          return (
+            <g key={tick}>
+              <line
+                x1={padding.left}
+                x2={width - padding.right}
+                y1={y}
+                y2={y}
+                stroke="#e2e8f0"
+                strokeDasharray={tick === 0 ? undefined : "4 4"}
+              />
+              <text
+                x={padding.left - 10}
+                y={y + 4}
+                fill="#64748b"
+                fontSize="11"
+                textAnchor="end"
+              >
+                {report.unit === "%"
+                  ? `${Math.round(value)}%`
+                  : Math.round(value).toLocaleString()}
+              </text>
+            </g>
+          );
+        })}
+        {report.chartType === "line" ? (
+          <>
+            <path d={areaPath} fill={report.color} fillOpacity="0.1" />
+            <path
+              d={linePath}
+              fill="none"
+              stroke={report.color}
+              strokeWidth="3"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            {points.map((point) => (
+              <circle
+                key={point.label}
+                cx={point.x}
+                cy={point.y}
+                r="4"
+                fill="white"
+                stroke={report.color}
+                strokeWidth="2.5"
+              >
+                <title>{`${point.label}: ${point.value.toLocaleString()} ${report.unit}`}</title>
+              </circle>
+            ))}
+          </>
+        ) : (
+          points.map((point) => (
+            <rect
+              key={point.label}
+              x={point.x - barWidth / 2}
+              y={point.y}
+              width={barWidth}
+              height={baseline - point.y}
+              rx="5"
+              fill={report.color}
+            >
+              <title>{`${point.label}: ${point.value.toLocaleString()} ${report.unit}`}</title>
+            </rect>
+          ))
+        )}
+        {points.map((point) => (
+          <text
+            key={`${point.label}-axis`}
+            x={point.x}
+            y={height - 15}
+            fill="#64748b"
+            fontSize="11"
+            textAnchor="middle"
+          >
+            {point.label}
+          </text>
+        ))}
+      </svg>
+    </div>
+  );
+}
+
 export function ReportsSettings() {
   const [period, setPeriod] = useState("30 days");
   const [notifications, setNotifications] = useState(true);
   const [digest, setDigest] = useState(false);
   const [notice, setNotice] = useState("");
+  const [activeReport, setActiveReport] = useState(null);
+  const reportCards = [
+    {
+      id: "memberGrowth",
+      label: "Member growth",
+      value: "+12.8%",
+      note: `Illustrative trend · ${period}`,
+      icon: TrendingUp,
+      tone: "emerald",
+      chartTitle: "Total members",
+      unit: "members",
+      chartType: "line",
+      color: "#059669",
+      summary: "Change in registered member count over time.",
+    },
+    {
+      id: "engagement",
+      label: "Engagement",
+      value: "68.4%",
+      note: `Sample engagement · ${period}`,
+      icon: Users,
+      tone: "indigo",
+      chartTitle: "Engagement rate",
+      unit: "%",
+      chartType: "line",
+      color: "#4f46e5",
+      summary: "Illustrative share of members engaging with community activity.",
+    },
+    {
+      id: "content",
+      label: "Content published",
+      value: "48",
+      note: `Illustrative count · ${period}`,
+      icon: FileText,
+      tone: "violet",
+      chartTitle: "Published content",
+      unit: "posts",
+      chartType: "bar",
+      color: "#7c3aed",
+      summary: "Sample posts and announcements published during the selected period.",
+    },
+    {
+      id: "transactions",
+      label: "Transactions",
+      value: "324",
+      note: `Sample transaction count · ${period}`,
+      icon: CreditCard,
+      tone: "sky",
+      chartTitle: "Transactions",
+      unit: "transactions",
+      chartType: "bar",
+      color: "#0284c7",
+      summary: "Illustrative transaction volume across the selected period.",
+    },
+  ].map((report) => {
+    const series = reportValuesByPeriod[report.id][period].map((value, index) => ({
+      label: reportLabelsByPeriod[period][index],
+      value,
+    }));
+    const memberGrowthValue =
+      report.id === "memberGrowth"
+        ? `+${(
+            ((series[series.length - 1].value - series[0].value) /
+              series[0].value) *
+            100
+          ).toFixed(1)}%`
+        : report.value;
+
+    return {
+      ...report,
+      value: memberGrowthValue,
+      period,
+      series,
+    };
+  });
+  const selectedReport = reportCards.find((report) => report.id === activeReport);
 
   return (
     <AdminShell
@@ -1925,6 +3165,7 @@ export function ReportsSettings() {
             </p>
           </div>
           <select
+            aria-label="Report period"
             value={period}
             onChange={(event) => setPeriod(event.target.value)}
             className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none focus:border-indigo-400"
@@ -1937,11 +3178,71 @@ export function ReportsSettings() {
         </div>
 
         <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <MetricCard label="Member growth" value="+12.8%" note={`Illustrative trend · ${period}`} icon={TrendingUp} tone="emerald" />
-          <MetricCard label="Engagement" value="68.4%" note="Sample engagement figure" icon={Users} tone="indigo" />
-          <MetricCard label="Content published" value="48" note="Illustrative content count" icon={FileText} tone="violet" />
-          <MetricCard label="Transactions" value="324" note="Sample transaction count" icon={CreditCard} tone="sky" />
+          {reportCards.map((report) => (
+            <MetricCard
+              key={report.id}
+              label={report.label}
+              value={report.value}
+              note={report.note}
+              icon={report.icon}
+              tone={report.tone}
+              onClick={() => setActiveReport(report.id)}
+              isActive={activeReport === report.id}
+              actionLabel="Click to view report"
+              activeLabel="Report open"
+              controlsId="reports-chart-dialog"
+            />
+          ))}
         </div>
+
+        {selectedReport && (
+          <div
+            className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-slate-950/60 p-4 backdrop-blur-sm"
+            onMouseDown={(event) => {
+              if (event.target === event.currentTarget) setActiveReport(null);
+            }}
+          >
+            <section
+              id="reports-chart-dialog"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="reports-chart-title"
+              className="my-auto max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-2xl bg-white p-4 shadow-2xl sm:p-6"
+            >
+              <div className="mb-5 flex items-start justify-between gap-4">
+                <div>
+                  <h3 id="reports-chart-title" className="text-lg font-bold text-slate-900">
+                    {selectedReport.label} report
+                  </h3>
+                  <p className="mt-1 text-sm text-slate-500">
+                    {selectedReport.summary} Period: {period}.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveReport(null)}
+                  aria-label="Close report"
+                  className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+              <div className="mb-4 flex items-end justify-between gap-3 rounded-xl bg-slate-50 p-4">
+                <div>
+                  <p className="text-xs font-medium text-slate-500">{selectedReport.label}</p>
+                  <p className="mt-1 text-2xl font-bold text-slate-900">{selectedReport.value}</p>
+                </div>
+                <p className="text-right text-xs text-slate-500">
+                  Illustrative summary · {period}
+                </p>
+              </div>
+              <ReportGraph report={selectedReport} />
+              <p className="mt-4 text-xs leading-5 text-slate-400">
+                This graph uses demo data only. Connect live analytics endpoints to report actual platform activity.
+              </p>
+            </section>
+          </div>
+        )}
 
         <div className="mt-6 rounded-xl border border-dashed border-slate-200 bg-slate-50 p-6">
           <div className="flex items-start gap-3">
